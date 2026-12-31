@@ -4,6 +4,12 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.2.3] - 2026-12-31
+
+### Fixed
+- Expand Mode Laris `order_card.max_y2` to `0.900` (and `x2` to `0.518`) so 5–6 item **BORONGAN** orders are never cut off at the bottom row.
+- Fix premature downward-scan cutoff on wide Mode Laris rows (such as `Granita Cappucino 1/1 ✓`) by checking white left/right card margins (`left_cov` + `right_cov`) alongside relaxed `0.25` row coverage.
+
 ## [0.2.2] - 2026-12-31
 
 ### Fixed

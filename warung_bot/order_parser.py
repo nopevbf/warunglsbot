@@ -151,14 +151,19 @@ def crop_laris_order_card(client_img: Image.Image, laris_cfg: Dict[str, Any]) ->
     final_y2 = base_y2
     if band.size > 0:
         r, g, b = band[:, :, 0], band[:, :, 1], band[:, :, 2]
-        wmask = (r >= 210) & (g >= 215) & (b >= 220)
+        wmask = (r >= 205) & (g >= 210) & (b >= 215)
         row_cov = wmask.mean(axis=1)
+        left_cov = wmask[:, 2:min(14, wmask.shape[1])].mean(axis=1)
+        right_cov = wmask[:, max(0, wmask.shape[1] - 14) : max(1, wmask.shape[1] - 2)].mean(axis=1)
         last_white = 0
         gap = 0
         started = False
-        gap_limit = max(6, int(h * 0.010))
-        for i, cov in enumerate(row_cov):
-            if cov >= 0.45:
+        gap_limit = max(8, int(h * 0.012))
+        for i in range(len(row_cov)):
+            # Use 0.25 coverage OR white left+right margins so wide rows like 'Granita Cappucino 1/1 ✓'
+            # never prematurely terminate the downward scan on 5-6 item BORONGAN orders.
+            is_card = (row_cov[i] >= 0.25) or (left_cov[i] >= 0.50 and right_cov[i] >= 0.50)
+            if is_card:
                 started = True
                 last_white = i
                 gap = 0
@@ -167,7 +172,7 @@ def crop_laris_order_card(client_img: Image.Image, laris_cfg: Dict[str, Any]) ->
                 if gap >= gap_limit:
                     break
         if started and last_white > 0:
-            det_y2 = min(max_y2, ((y1 + last_white + 1) / h) + 0.008)
+            det_y2 = min(max_y2, (y1 + last_white + 1) / h)
             final_y2 = max(base_y2, det_y2)
 
     raw_crop = client_img.crop((x1, y1, x2, int(final_y2 * h)))

@@ -1,6 +1,6 @@
 # Warung Life Simulator Auto-Bot (`warunglsbot`)
 
-**Version:** `0.2.2` | **Repository:** https://github.com/nopevbf/warunglsbot
+**Version:** `0.2.3` | **Repository:** https://github.com/nopevbf/warunglsbot
 
 Bot otomasi desktop Windows untuk **Warung Life Simulator** di **Google Play Games PC (`crosvm`)** menggunakan OCR bawaan Windows 11 (`Windows.Media.Ocr`), `RapidFuzz`, `Pillow`, `NumPy`, dan Win32 `SendInput`.
 

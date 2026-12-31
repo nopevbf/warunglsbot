@@ -430,9 +430,9 @@ class WarungBot:
         # after erasing green '1/1 ✓' rows, the order is already 100% done!
         import numpy as np
         carr = np.asarray(card_crop, dtype=np.int16)
-        core = carr[4:max(5, carr.shape[0] - 12), 4:max(5, carr.shape[1] - 16)]
+        core = carr[2:max(3, carr.shape[0] - 4), 2:max(3, carr.shape[1] - 8)]
         dark_px = int(((core[:, :, 0] < 145) & (core[:, :, 1] < 145) & (core[:, :, 2] < 165)).sum())
-        if dark_px < 35:
+        if dark_px < 25:
             self._last_unparsed_sig = ""
             return False
 
