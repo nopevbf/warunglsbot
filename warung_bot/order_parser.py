@@ -28,6 +28,8 @@ class OrderItem:
 
 # Regex for progress counters like 0/1, 1/3, 0 / 2, O/1, 0/l
 PROGRESS_RE = re.compile(r"([0-9OoIl])\s*[/\\|]\s*([0-9OoIl])")
+# Standalone 3-char counter when OCR reads thin '/' as '1' or 'l' (e.g. '011' -> 0/1, '111' -> 1/1)
+COMPACT_PROGRESS_RE = re.compile(r"^([0-9OoIl])[1Il]([1-9])$")
 
 
 def _fix_digit(ch: str) -> int:
@@ -108,11 +110,11 @@ def crop_dynamic_order_note(client_img: Image.Image, region_cfg: Dict[str, Any])
 
 
 def crop_order_text(note_crop: Image.Image) -> Image.Image:
-    """Trim the left thumbnail-icon strip (~20%) of the PESANAN sticky note so OCR sees clean text."""
+    """Trim the left thumbnail-icon strip (~16%) of the PESANAN sticky note so OCR sees clean text."""
     w, h = note_crop.size
     if w < 60:
         return note_crop
-    return note_crop.crop((int(w * 0.20), 0, w, h))
+    return note_crop.crop((int(w * 0.16), 0, w, h))
 
 
 def is_laris_order_visible(client_img: Image.Image, laris_cfg: Dict[str, Any]) -> Tuple[bool, float]:
@@ -402,7 +404,11 @@ class OrderParser:
             if header_y_max > 0 and w["yc"] <= header_y_max + 2:
                 continue
 
-            m = PROGRESS_RE.fullmatch(w["text"]) or PROGRESS_RE.search(w["text"])
+            m = (
+                PROGRESS_RE.fullmatch(w["text"])
+                or PROGRESS_RE.search(w["text"])
+                or COMPACT_PROGRESS_RE.fullmatch(w["text"])
+            )
             if m:
                 done = _fix_digit(m.group(1))
                 total = _fix_digit(m.group(2))
@@ -427,20 +433,49 @@ class OrderParser:
         if not counters:
             return []
 
-        counters.sort(key=lambda c: c["yc"])
-        max_vert_dist = max(48.0, median_h * 2.6)
+        # Detect 2-column sticky note grid (e.g. 6-item layout where left & right columns
+        # each place their counter directly BELOW the item name instead of to the right).
+        all_right = max((w["x"] + w["w"] for w in words), default=0.0)
+        all_left = min((w["x"] for w in words), default=0.0)
+        span_w = max(1.0, all_right - all_left)
+        counter_xs = [c["x"] for c in counters]
+        is_two_col = (len(counters) >= 2) and ((max(counter_xs) - min(counter_xs)) >= span_w * 0.25)
 
-        # Assign each name word to its vertically closest counter
-        for nw in name_words:
-            # Skip tiny checkmark/symbol noise near the counter column
-            if len(nw["text"]) == 1 and not nw["text"].isalnum():
-                continue
-            best_c = min(counters, key=lambda c: abs(nw["yc"] - c["yc"]))
-            if abs(nw["yc"] - best_c["yc"]) <= max_vert_dist:
-                best_c["words"].append(nw)
+        max_vert_dist = max(48.0, median_h * 2.8)
+        line_tol = max(10.0, median_h * 0.6)
+
+        if is_two_col:
+            split_x = (min(counter_xs) + max(counter_xs)) * 0.5
+            left_counters = sorted([c for c in counters if c["x"] < split_x], key=lambda c: c["yc"])
+            right_counters = sorted([c for c in counters if c["x"] >= split_x], key=lambda c: c["yc"])
+            col_mid = (max(c["x"] for c in left_counters) + min(c["x"] for c in right_counters)) * 0.5
+
+            for nw in name_words:
+                if len(nw["text"]) == 1 and not nw["text"].isalnum():
+                    continue
+                nw_xc = nw["x"] + nw["w"] * 0.5
+                col_counters = left_counters if nw_xc < col_mid else right_counters
+                if not col_counters:
+                    continue
+                # In 2-column grid, each item name sits ABOVE its counter (or on the same line)
+                below = [c for c in col_counters if c["yc"] >= nw["yc"] - line_tol]
+                if below:
+                    best_c = min(below, key=lambda c: c["yc"] - nw["yc"])
+                    if (best_c["yc"] - nw["yc"]) <= max_vert_dist:
+                        best_c["words"].append(nw)
+            counters = left_counters + right_counters
+        else:
+            counters.sort(key=lambda c: c["yc"])
+            # Assign each name word to its vertically closest counter
+            for nw in name_words:
+                # Skip tiny checkmark/symbol noise near the counter column
+                if len(nw["text"]) == 1 and not nw["text"].isalnum():
+                    continue
+                best_c = min(counters, key=lambda c: abs(nw["yc"] - c["yc"]))
+                if abs(nw["yc"] - best_c["yc"]) <= max_vert_dist:
+                    best_c["words"].append(nw)
 
         orders: List[OrderItem] = []
-        line_tol = max(10.0, median_h * 0.6)
         for c in counters:
             if not c["words"]:
                 continue

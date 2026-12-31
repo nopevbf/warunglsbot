@@ -66,6 +66,27 @@
         "click_pos": [0.685, 0.680]
       },
       {
+        "name": "terima_borongan",
+        "left_color": "yellow",
+        "right_color": "yellow",
+        "min_color_ratio": 0.38,
+        "left_button_region": {
+          "x1": 0.321,
+          "y1": 0.625,
+          "x2": 0.495,
+          "y2": 0.715
+        },
+        "right_button_region": {
+          "x1": 0.505,
+          "y1": 0.625,
+          "x2": 0.680,
+          "y2": 0.715
+        },
+        "check_side": "right",
+        "keywords": ["terima"],
+        "click_pos": [0.592, 0.670]
+      },
+      {
         "name": "kasih_utang",
         "left_color": "yellow",
         "right_color": "yellow",

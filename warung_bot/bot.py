@@ -115,6 +115,31 @@ class WarungBot:
         low = (raw_txt or "").lower()
         return any(tok in low for tok in ("nunggu", "unggu", "pembeli", "pembel", "belum ada"))
 
+    @staticmethod
+    def _is_garbage_ocr(raw_txt: str) -> bool:
+        """Filter icon/transition OCR gibberish like 'O,) e <öoeü.•• oogg' from logs."""
+        s = (raw_txt or "").strip()
+        if not s:
+            return True
+        non_space = [c for c in s if not c.isspace()]
+        if len(non_space) < 3:
+            return True
+        ascii_alnum = sum(1 for c in non_space if c.isascii() and (c.isalnum() or c == "/"))
+        if (ascii_alnum / len(non_space)) < 0.60:
+            return True
+        if "/" in s and any(c.isdigit() for c in s):
+            return False
+        cur_run = 0
+        max_run = 0
+        for c in s:
+            if c.isascii() and c.isalpha():
+                cur_run += 1
+                if cur_run > max_run:
+                    max_run = cur_run
+            else:
+                cur_run = 0
+        return max_run < 3
+
     def _maybe_idle_restock(self, win: WindowRect, client_img, ocr: WinRTOcrWorker) -> bool:
         """Check red stock badges (< 5) immediately when idle and trigger HP auto-restock."""
         if not self.restock.enabled or not self.restock.is_calibrated():
@@ -227,7 +252,7 @@ class WarungBot:
 
         orders = self.parser.parse(ocr_res)
 
-        # Pass 2 fallback: grayscale high-contrast on full sticky note
+        # Pass 2 fallback: grayscale high-contrast on full sticky note + 1.1x scale for 2-column notes
         if not orders or self.parser.has_unmatched_pending_counter(ocr_res, orders):
             ocr_res2 = ocr.recognize_image(
                 note_crop,
@@ -239,6 +264,29 @@ class WarungBot:
             if len([o for o in orders2 if o.remaining > 0]) > len([o for o in orders if o.remaining > 0]):
                 orders = orders2
                 ocr_res = ocr_res2
+
+        # Pass 2a: if no pending items or no real '/' counters were found, run a fast 1.0x pass
+        # where Windows OCR preserves isolated 2-column '0/1' / '1/1' counters reliably.
+        has_real_counters = any(
+            o.done > 0 or o.total > 1 or "/" in o.raw_text for o in orders
+        )
+        has_pending = any(o.remaining > 0 for o in orders)
+        if not orders or not has_pending or not has_real_counters or len(orders) < 2:
+            ocr_1x = ocr.recognize_image(
+                text_crop,
+                scale=1.0,
+                deskew_deg=deskew,
+                high_contrast=False,
+            )
+            orders_1x = self.parser.parse(ocr_1x)
+            pending_1x = [o for o in orders_1x if o.remaining > 0]
+            if orders_1x and (
+                (not has_pending and len(pending_1x) > 0)
+                or len(orders_1x) > len(orders)
+                or (not has_real_counters and any(o.done > 0 for o in orders_1x))
+            ):
+                orders = orders_1x
+                ocr_res = ocr_1x
 
         # Pass 2b: untuk pesanan panjang (4-8+ item), kertas kuning memanjang ke bawah;
         # baca bagian bawah kertas secara terpisah agar item #4 ke bawah tidak terlewat OCR.
@@ -303,7 +351,8 @@ class WarungBot:
                     self._log("[PAUSED] Game sedang dijeda (PERMAINAN DIJEDA). Klik Lanjutkan di game.")
                     self._last_unparsed_sig = "PAUSED"
             elif raw_txt and raw_txt != self._last_unparsed_sig:
-                self._log(f"[OCR] Terbaca di PESANAN tapi belum cocok: {raw_txt!r}")
+                if not self._is_garbage_ocr(raw_txt):
+                    self._log(f"[OCR] Terbaca di PESANAN tapi belum cocok: {raw_txt!r}")
                 self._last_unparsed_sig = raw_txt
             return False
 

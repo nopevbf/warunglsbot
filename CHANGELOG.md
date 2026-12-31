@@ -4,6 +4,15 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.5.1] - 2027-01-01
+
+### Added
+- Add **`terima_borongan`** popup rule in Mode Warung (`config.json`) to automatically click **`Terima`** when a **PESANAN BORONGAN** modal (`Tolak halus` / `Terima`) appears.
+
+### Fixed
+- Support **2-column yellow `PESANAN` sticky notes** (e.g., 6-item grid where counters `✓ 1/1` / `0/1` sit directly below each item name in left & right columns) via automatic 2-column detection in `OrderParser._parse_from_words()`, compact `011`/`111` counter parsing, wider left text crop (`16%`), and a fast `1.0x` OCR fallback pass in `WarungBot`.
+- Suppress noisy gibberish OCR logs (such as `'O,) e <öoeü.•• oogg'`) via `WarungBot._is_garbage_ocr()`.
+
 ## [0.5.0] - 2027-01-01
 
 ### Added
