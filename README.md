@@ -1,6 +1,6 @@
 # Warung Life Simulator Auto-Bot (`warunglsbot`)
 
-**Version:** `0.4.0` | **Repository:** https://github.com/nopevbf/warunglsbot
+**Version:** `0.5.0` | **Repository:** https://github.com/nopevbf/warunglsbot
 
 Bot otomasi desktop Windows untuk **Warung Life Simulator** di **Google Play Games PC (`crosvm`)** menggunakan OCR bawaan Windows 11 (`Windows.Media.Ocr`), `RapidFuzz`, `Pillow`, `NumPy`, dan Win32 `SendInput`.
 
@@ -12,6 +12,7 @@ Bot otomasi desktop Windows untuk **Warung Life Simulator** di **Google Play Gam
   3. **Mode Mini Game**: Saat dipilih, memunculkan dropdown kedua (**MINI GAME**) untuk memilih mini game yang ingin dijalankan:
      - **Nasi Kotak** (*Siapkan Nasi Kotak Jumat Berkah*): membaca target + jumlah di kertas kiri (mis. `1x TELUR`) dan 4 tombol kanan yang urutannya selalu diacak (`SAYUR`, `MI GORENG`, `TELUR`, `NASI`), lalu otomatis mengklik tombol yang cocok.
      - **Sembako** (*Bagi Sembako Bareng Pak RT*): membaca nama penerima di `KARTU SEMBAKO RT 05` kiri (mis. `ABAH KARTA`) dan 4 tombol daftar kanan yang urutannya diacak, lalu otomatis mengklik nama yang cocok.
+     - **Pesanan Asep** (*Antar Pesanan Kang Asep*): mode turbo — 4 tombol kanan yang urutannya tetap di-cache sekali di awal ronde, lalu tiap pesanan hanya membaca banner kuning `UNTUK:` di kiri (~46ms) dan langsung klik secepat mungkin.
 - **Auto Layani Pesanan (1–8+ Item)**:
   - Mendeteksi sticky note kuning `PESANAN` secara dinamis ke bawah (mendukung pesanan pendek maupun panjang 4–8+ item seperti 7 macam).
   - Mendukung nama barang 2 baris (mis. `Makanan kucing`, `Granita Teh Tarik`) dan fallback baca dialog pembeli untuk **Konter Pulsa** (`Top-up DANA 50 ribu`, `2 GB`, `5 GB`, `10 GB`).

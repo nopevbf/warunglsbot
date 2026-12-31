@@ -224,9 +224,103 @@ class SembakoHandler(NasiKotakHandler):
     DEFAULT_ROW_CENTERS = [0.307, 0.474, 0.638, 0.806]
 
 
+class PesananAsepHandler(NasiKotakHandler):
+    """Turbo automation for the 'Antar Pesanan Kang Asep' mini-game.
+
+    Left yellow 'UNTUK: <NAMA>' banner changes randomly each order, while the 4 right-side
+    house/recipient buttons stay in a fixed order for the entire round. Scans the right
+    buttons once per round and caches them so every subsequent click only needs 1 tiny OCR
+    read on the left yellow banner.
+    """
+
+    CONFIG_KEY = "pesanan_asep"
+    LOG_TAG = "PESANAN ASEP"
+    IGNORE_SUBSTRINGS = ("UNTUK",)
+    PARSE_QTY = False
+
+    DEFAULT_LEFT_VISIBLE = {"x1": 0.165, "y1": 0.248, "x2": 0.380, "y2": 0.356}
+    DEFAULT_LEFT_RECEIPT = {"x1": 0.165, "y1": 0.250, "x2": 0.382, "y2": 0.358}
+    DEFAULT_RIGHT_TEXT = {"x1": 0.655, "y1": 0.240, "x2": 0.875, "y2": 0.885}
+    DEFAULT_ROW_CENTERS = [0.312, 0.478, 0.644, 0.812]
+
+    def __init__(self, cfg: Dict[str, Any]) -> None:
+        super().__init__(cfg)
+        self._cached_options: List[Tuple[int, str, Tuple[float, float]]] = []
+
+    @staticmethod
+    def _yellow_ratio(crop: Image.Image) -> float:
+        arr = np.asarray(crop, dtype=np.int16)
+        if arr.size == 0:
+            return 0.0
+        r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+        return float(((r >= 220) & (g >= 180) & (b <= 110)).mean())
+
+    def is_visible(self, client_img: Image.Image) -> bool:
+        """Detect left yellow 'UNTUK:' banner + right 4 white recipient cards."""
+        left_y = self._yellow_ratio(self._crop(client_img, self.left_vis_reg))
+        right_w = self._white_ratio(self._crop(client_img, self.right_text_reg))
+        return left_y >= 0.45 and right_w >= 0.45
+
+    def process_frame(
+        self,
+        win: WindowRect,
+        client_img: Image.Image,
+        ocr: WinRTOcrWorker,
+        dry_run: bool = False,
+        log_cb: Optional[Callable[[str], None]] = None,
+    ) -> bool:
+        log = log_cb or print
+        if not self.is_visible(client_img):
+            if self._cached_options:
+                self._cached_options = []
+            self._last_unmatched_sig = ""
+            return False
+
+        # Scan the 4 fixed right-side options once per round and cache them for turbo clicks
+        if len(self._cached_options) < 4:
+            scanned = self.read_options(client_img, ocr)
+            if len(scanned) >= len(self._cached_options):
+                self._cached_options = scanned
+                if len(scanned) == 4:
+                    names = ", ".join(f"#{i + 1} {lbl}" for i, lbl, _ in scanned)
+                    log(f"[{self.LOG_TAG}] 4 opsi kanan di-cache (urutan tetap): {names}")
+
+        _, target = self.read_target(client_img, ocr)
+        if not target:
+            return False
+
+        matched = self.match_option(target, self._cached_options)
+        if not matched:
+            # Refresh cache once in case the initial scan missed a row (e.g. during MULAI! overlay)
+            refreshed = self.read_options(client_img, ocr)
+            if refreshed:
+                self._cached_options = refreshed
+                matched = self.match_option(target, self._cached_options)
+
+        if not matched:
+            sig = f"{target}|{[o[1] for o in self._cached_options]}"
+            if sig != self._last_unmatched_sig:
+                log(f"[{self.LOG_TAG}] Target '{target}' belum cocok dengan opsi {[o[1] for o in self._cached_options]}")
+                self._last_unmatched_sig = sig
+            return False
+
+        self._last_unmatched_sig = ""
+        row_idx, label, pos, score = matched
+        sx, sy = win.norm_to_screen(*pos)
+        if dry_run:
+            log(f"[{self.LOG_TAG}] [DRY-RUN] Target '{target}' -> Baris #{row_idx + 1} '{label}' ({score:.0f}%) di ({sx}, {sy})")
+            return True
+
+        log(f"[{self.LOG_TAG}] {target} -> Klik '{label}' (Baris #{row_idx + 1}) di ({sx}, {sy})")
+        click_norm(win, pos[0], pos[1], clicks=1, delay_sec=self.click_delay_sec)
+        time.sleep(self.post_click_cooldown_sec)
+        return True
+
+
 MINIGAME_REGISTRY = {
     "nasi_kotak": NasiKotakHandler,
     "sembako": SembakoHandler,
+    "pesanan_asep": PesananAsepHandler,
 }
 
 

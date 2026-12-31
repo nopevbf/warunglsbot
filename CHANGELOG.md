@@ -4,6 +4,13 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.5.0] - 2027-01-01
+
+### Added
+- Add **`Pesanan Asep`** (`PesananAsepHandler`, `--minigame pesanan_asep`) to the **Mode Mini Game** dropdown for **Antar Pesanan Kang Asep**:
+  - Detects the left yellow `UNTUK: <NAMA>` banner + 4 fixed right-side house/recipient cards (`BU IDA`, `NENEK SUMI`, `ABAH KARTA`, `PAK RT`, etc.).
+  - Scans and caches the 4 fixed right-side buttons once per round so every subsequent click only runs 1 tiny OCR pass on the left yellow banner (~46ms) with turbo timings (`0.03s` loop, `0.02s` click delay, `0.09s` cooldown).
+
 ## [0.4.0] - 2026-12-31
 
 ### Added
