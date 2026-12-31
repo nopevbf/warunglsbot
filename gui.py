@@ -54,7 +54,7 @@ class _QueueWriter(io.TextIOBase):
 class WarungBotGUI:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("Warung Life Bot v0.5.2")
+        self.root.title("Warung Life Bot v0.6.0")
         self.root.geometry("360x530")
         self.root.minsize(330, 480)
         self.root.configure(bg=BG_DARK)
@@ -75,6 +75,7 @@ class WarungBotGUI:
             "Nasi Kotak": "nasi_kotak",
             "Sembako": "sembako",
             "Pesanan Asep": "pesanan_asep",
+            "Pesanan Giska": "pesanan_giska",
         }
         self.var_mode_label = tk.StringVar(value="Mode Warung (Default)")
         self.var_minigame_label = tk.StringVar(value="Nasi Kotak")

@@ -317,10 +317,140 @@ class PesananAsepHandler(NasiKotakHandler):
         return True
 
 
+class PesananGiskaHandler(NasiKotakHandler):
+    """Turbo automation for the 'Packing Pesanan Mba Giska' mini-game.
+
+    Reads the white product name inside the left dark-navy pill (e.g. 'MINYAK GORENG'),
+    maps it via the configurable cheat sheet to 'kecil' / 'sedang' / 'besar', and clicks
+    the fixed right-side box button immediately (zero right-side OCR needed).
+    """
+
+    CONFIG_KEY = "pesanan_giska"
+    LOG_TAG = "PESANAN GISKA"
+
+    DEFAULT_LEFT_VISIBLE = {"x1": 0.215, "y1": 0.798, "x2": 0.325, "y2": 0.872}
+    DEFAULT_LEFT_TARGET = {"x1": 0.130, "y1": 0.785, "x2": 0.410, "y2": 0.885}
+    DEFAULT_RIGHT_AREA = {"x1": 0.680, "y1": 0.240, "x2": 0.940, "y2": 0.885}
+    DEFAULT_BUTTONS: Dict[str, List[float]] = {
+        "kecil": [0.760, 0.337],
+        "sedang": [0.760, 0.562],
+        "besar": [0.760, 0.786],
+    }
+    DEFAULT_CATEGORIES: Dict[str, List[str]] = {
+        "kecil": ["kopi sachet", "rinso", "sunlight", "obat", "permen"],
+        "sedang": ["minyak goreng", "sirup", "biskuit"],
+        "besar": ["gas melon", "lpg", "lpg 3 kg", "galon", "beras"],
+    }
+
+    def __init__(self, cfg: Dict[str, Any]) -> None:
+        super().__init__(cfg)
+        mg_cfg = cfg.get("minigames", {}).get(self.CONFIG_KEY, {})
+        self.left_vis_reg = mg_cfg.get("left_visible", self.DEFAULT_LEFT_VISIBLE)
+        self.left_target_reg = mg_cfg.get("left_target", self.DEFAULT_LEFT_TARGET)
+        self.right_text_reg = mg_cfg.get("right_text", self.DEFAULT_RIGHT_AREA)
+        self.size_buttons: Dict[str, Tuple[float, float]] = {
+            k: (float(v[0]), float(v[1]))
+            for k, v in mg_cfg.get("buttons", self.DEFAULT_BUTTONS).items()
+        }
+        raw_cats = mg_cfg.get("categories", self.DEFAULT_CATEGORIES)
+        self.item_to_size: List[Tuple[str, str]] = []
+        for size_key, names in raw_cats.items():
+            for name in names:
+                cleaned = re.sub(r"\s+", " ", str(name)).strip().lower()
+                if cleaned:
+                    self.item_to_size.append((cleaned, size_key.lower()))
+
+    @staticmethod
+    def _dark_navy_ratio(crop: Image.Image) -> float:
+        arr = np.asarray(crop, dtype=np.int16)
+        if arr.size == 0:
+            return 0.0
+        r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+        # Dark-navy pill backdrop OR white text sitting inside the pill
+        navy_or_white = ((r <= 80) & (g <= 95) & (b <= 125)) | ((r >= 200) & (g >= 200) & (b >= 200))
+        navy_only = (r <= 80) & (g <= 95) & (b <= 125)
+        return float(navy_only.mean()) if float(navy_or_white.mean()) >= 0.70 else 0.0
+
+    def is_visible(self, client_img: Image.Image) -> bool:
+        """Detect left dark-navy product pill + right 3 white box buttons."""
+        left_d = self._dark_navy_ratio(self._crop(client_img, self.left_vis_reg))
+        right_w = self._white_ratio(self._crop(client_img, self.right_text_reg))
+        return left_d >= 0.40 and right_w >= 0.55
+
+    def read_product_name(self, client_img: Image.Image, ocr: WinRTOcrWorker) -> str:
+        """Extract white uppercase product text from the left dark-navy pill."""
+        crop = self._crop(client_img, self.left_target_reg)
+        arr = np.asarray(crop, dtype=np.int16)
+        if arr.size == 0:
+            return ""
+        r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+        # Isolate pure bright white text -> black (0) on white (255); wooden table vanishes cleanly
+        white_txt = (r >= 205) & (g >= 205) & (b >= 205)
+        bw = Image.fromarray(np.where(white_txt, 0, 255).astype(np.uint8), mode="L")
+        res = ocr.recognize_image(bw, scale=1.8, deskew_deg=0.0, high_contrast=False)
+        raw = (res.get("text") or "").strip()
+        return re.sub(r"[^A-Za-z0-9 ]+", " ", raw).strip()
+
+    def classify_product(self, product_text: str, min_score: float = 72.0) -> Optional[Tuple[str, str, float]]:
+        """Return (size_key, matched_item, score) for a product name using the cheat sheet."""
+        if not product_text:
+            return None
+        norm = re.sub(r"\s+", " ", product_text).strip().lower()
+        for item_name, size_key in self.item_to_size:
+            if norm == item_name:
+                return (size_key, item_name, 100.0)
+        best: Optional[Tuple[str, str, float]] = None
+        for item_name, size_key in self.item_to_size:
+            score = max(float(fuzz.ratio(norm, item_name)), float(fuzz.WRatio(norm, item_name)))
+            if best is None or score > best[2]:
+                best = (size_key, item_name, score)
+        if best and best[2] >= min_score:
+            return best
+        return None
+
+    def process_frame(
+        self,
+        win: WindowRect,
+        client_img: Image.Image,
+        ocr: WinRTOcrWorker,
+        dry_run: bool = False,
+        log_cb: Optional[Callable[[str], None]] = None,
+    ) -> bool:
+        log = log_cb or print
+        if not self.is_visible(client_img):
+            self._last_unmatched_sig = ""
+            return False
+
+        product = self.read_product_name(client_img, ocr)
+        if not product:
+            return False
+
+        classified = self.classify_product(product)
+        if not classified:
+            if product != self._last_unmatched_sig:
+                log(f"[{self.LOG_TAG}] Produk '{product}' belum ada di cheat sheet!")
+                self._last_unmatched_sig = product
+            return False
+
+        self._last_unmatched_sig = ""
+        size_key, matched_name, score = classified
+        pos = self.size_buttons[size_key]
+        sx, sy = win.norm_to_screen(*pos)
+        if dry_run:
+            log(f"[{self.LOG_TAG}] [DRY-RUN] '{product}' ({matched_name}, {score:.0f}%) -> {size_key.upper()} di ({sx}, {sy})")
+            return True
+
+        log(f"[{self.LOG_TAG}] {product} -> Klik {size_key.upper()} di ({sx}, {sy})")
+        click_norm(win, pos[0], pos[1], clicks=1, delay_sec=self.click_delay_sec)
+        time.sleep(self.post_click_cooldown_sec)
+        return True
+
+
 MINIGAME_REGISTRY = {
     "nasi_kotak": NasiKotakHandler,
     "sembako": SembakoHandler,
     "pesanan_asep": PesananAsepHandler,
+    "pesanan_giska": PesananGiskaHandler,
 }
 
 

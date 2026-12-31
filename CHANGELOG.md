@@ -4,6 +4,12 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.6.0] - 2027-01-01
+
+### Added
+- Add **`Pesanan Giska`** (`PesananGiskaHandler`, `--minigame pesanan_giska`) to the **Mode Mini Game** dropdown for **Packing Pesanan Mba Giska**:
+  - Reads the white product name inside the left dark-navy pill (e.g., `MINYAK GORENG`), classifies it via the configurable cheat sheet in `config.json` (`kecil`: kopi sachet, rinso, sunlight, obat, permen; `sedang`: minyak goreng, sirup, biskuit; `besar`: gas melon, galon, beras), and clicks the fixed right-side **`KECIL` / `SEDANG` / `BESAR`** button immediately with zero right-side OCR overhead.
+
 ## [0.5.2] - 2027-01-01
 
 ### Changed

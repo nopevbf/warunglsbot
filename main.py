@@ -51,7 +51,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--minigame",
-        choices=["nasi_kotak", "sembako", "pesanan_asep"],
+        choices=["nasi_kotak", "sembako", "pesanan_asep", "pesanan_giska"],
         default="nasi_kotak",
         help="Pilih mini game saat --mode minigame (default: nasi_kotak).",
     )

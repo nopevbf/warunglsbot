@@ -504,6 +504,24 @@
       "left_visible": { "x1": 0.165, "y1": 0.248, "x2": 0.380, "y2": 0.356 },
       "left_target": { "x1": 0.165, "y1": 0.250, "x2": 0.382, "y2": 0.358 },
       "right_text": { "x1": 0.655, "y1": 0.240, "x2": 0.875, "y2": 0.885 }
+    },
+    "pesanan_giska": {
+      "loop_interval_sec": 0.03,
+      "click_delay_sec": 0.02,
+      "post_click_cooldown_sec": 0.14,
+      "left_visible": { "x1": 0.215, "y1": 0.798, "x2": 0.325, "y2": 0.872 },
+      "left_target": { "x1": 0.130, "y1": 0.785, "x2": 0.410, "y2": 0.885 },
+      "right_text": { "x1": 0.680, "y1": 0.240, "x2": 0.940, "y2": 0.885 },
+      "buttons": {
+        "kecil": [0.760, 0.337],
+        "sedang": [0.760, 0.562],
+        "besar": [0.760, 0.786]
+      },
+      "categories": {
+        "kecil": ["kopi sachet", "rinso", "sunlight", "obat", "permen"],
+        "sedang": ["minyak goreng", "sirup", "biskuit"],
+        "besar": ["gas melon", "lpg", "lpg 3 kg", "galon", "beras"]
+      }
     }
   }
 }
