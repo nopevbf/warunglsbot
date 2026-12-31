@@ -4,6 +4,11 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.4.0] - 2026-12-31
+
+### Added
+- Add **`Sembako`** (`SembakoHandler`, `--minigame sembako`) to the **Mode Mini Game** dropdown for **Bagi Sembako Bareng Pak RT**: reads the changing recipient name on the left `KARTU SEMBAKO RT 05` card (e.g., `ABAH KARTA`), scans all 4 shuffled right-side checklist buttons (`MBA GISKA`, `ABAH KARTA`, `NENEK SUMI`, `BU IDA`, etc.) in a single OCR pass, and clicks the matching recipient automatically.
+
 ## [0.3.0] - 2026-12-31
 
 ### Added

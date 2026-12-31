@@ -23,13 +23,18 @@ class NasiKotakHandler:
     right-side option buttons in a single OCR call, and clicks the matching button immediately.
     """
 
+    CONFIG_KEY = "nasi_kotak"
+    LOG_TAG = "NASI KOTAK"
+    IGNORE_SUBSTRINGS = ("NASI KOTAK", "JUMAT", "BERKAH")
+    PARSE_QTY = True
+
     DEFAULT_LEFT_RECEIPT = {"x1": 0.160, "y1": 0.460, "x2": 0.385, "y2": 0.635}
     DEFAULT_LEFT_VISIBLE = {"x1": 0.160, "y1": 0.360, "x2": 0.382, "y2": 0.740}
     DEFAULT_RIGHT_TEXT = {"x1": 0.655, "y1": 0.240, "x2": 0.945, "y2": 0.880}
     DEFAULT_ROW_CENTERS = [0.312, 0.477, 0.643, 0.808]
 
     def __init__(self, cfg: Dict[str, Any]) -> None:
-        mg_cfg = cfg.get("minigames", {}).get("nasi_kotak", {})
+        mg_cfg = cfg.get("minigames", {}).get(self.CONFIG_KEY, {})
         self.left_target_reg = mg_cfg.get("left_target", self.DEFAULT_LEFT_RECEIPT)
         self.left_vis_reg = mg_cfg.get("left_visible", self.DEFAULT_LEFT_VISIBLE)
         self.right_text_reg = mg_cfg.get("right_text", self.DEFAULT_RIGHT_TEXT)
@@ -58,16 +63,16 @@ class NasiKotakHandler:
         if arr.size == 0:
             return 0.0
         r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
-        return float(((r >= 225) & (g >= 225) & (b >= 225)).mean())
+        return float(((r >= 220) & (g >= 215) & (b >= 195)).mean())
 
     def is_visible(self, client_img: Image.Image) -> bool:
-        """Fast check that both the left white receipt and right 4 option cards are on screen."""
+        """Fast check that both the left white/cream card and right 4 option cards are on screen."""
         left_r = self._white_ratio(self._crop(client_img, self.left_vis_reg))
         right_r = self._white_ratio(self._crop(client_img, self.right_text_reg))
         return left_r >= 0.55 and right_r >= 0.45
 
     def read_target(self, client_img: Image.Image, ocr: WinRTOcrWorker) -> Tuple[int, str]:
-        """Return (quantity, target_label) from the left receipt (e.g. (1, 'TELUR'))."""
+        """Return (quantity, target_label) from the left card (e.g. (1, 'TELUR') or (1, 'ABAH KARTA'))."""
         crop = self._crop(client_img, self.left_target_reg)
         res = ocr.recognize_image(crop, scale=1.6, deskew_deg=0.0, high_contrast=False)
         lines = [str(ln.get("text", "")).strip() for ln in res.get("lines", []) if str(ln.get("text", "")).strip()]
@@ -79,9 +84,9 @@ class NasiKotakHandler:
         name_parts: List[str] = []
         for ln in lines:
             up = ln.upper()
-            if "NASI KOTAK" in up or "JUMAT" in up or "BERKAH" in up:
+            if any(sub in up for sub in self.IGNORE_SUBSTRINGS):
                 continue
-            m = QTY_RE.match(ln)
+            m = QTY_RE.match(ln) if self.PARSE_QTY else None
             if m:
                 try:
                     raw_d = m.group(1)
@@ -182,25 +187,46 @@ class NasiKotakHandler:
         if not matched:
             sig = f"{target}|{[o[1] for o in options]}"
             if sig != self._last_unmatched_sig:
-                log(f"[NASI KOTAK] Target '{target}' belum cocok dengan opsi {[o[1] for o in options]}")
+                log(f"[{self.LOG_TAG}] Target '{target}' belum cocok dengan opsi {[o[1] for o in options]}")
                 self._last_unmatched_sig = sig
             return False
 
         self._last_unmatched_sig = ""
         row_idx, label, pos, score = matched
         sx, sy = win.norm_to_screen(*pos)
+        prefix = f"{qty}x " if self.PARSE_QTY else ""
         if dry_run:
-            log(f"[NASI KOTAK] [DRY-RUN] Target '{qty}x {target}' -> Baris #{row_idx + 1} '{label}' ({score:.0f}%) di ({sx}, {sy})")
+            log(f"[{self.LOG_TAG}] [DRY-RUN] Target '{prefix}{target}' -> Baris #{row_idx + 1} '{label}' ({score:.0f}%) di ({sx}, {sy})")
             return True
 
-        log(f"[NASI KOTAK] {qty}x {target} -> Klik '{label}' (Baris #{row_idx + 1}) di ({sx}, {sy})")
+        log(f"[{self.LOG_TAG}] {prefix}{target} -> Klik '{label}' (Baris #{row_idx + 1}) di ({sx}, {sy})")
         click_norm(win, pos[0], pos[1], clicks=qty, delay_sec=self.click_delay_sec)
         time.sleep(self.post_click_cooldown_sec)
         return True
 
 
+class SembakoHandler(NasiKotakHandler):
+    """Automates the 'Bagi Sembako Bareng Pak RT' mini-game.
+
+    Reads the recipient name on the left 'KARTU SEMBAKO RT 05' card (e.g. 'ABAH KARTA'),
+    scans the 4 shuffled right-side recipient buttons in a single OCR pass, and clicks
+    the matching recipient button immediately.
+    """
+
+    CONFIG_KEY = "sembako"
+    LOG_TAG = "SEMBAKO"
+    IGNORE_SUBSTRINGS = ("KARTU SEMBAKO", "PENERIMA", "SEMBAKO", "RT 05", "RT05")
+    PARSE_QTY = False
+
+    DEFAULT_LEFT_VISIBLE = {"x1": 0.120, "y1": 0.360, "x2": 0.420, "y2": 0.640}
+    DEFAULT_LEFT_RECEIPT = {"x1": 0.250, "y1": 0.420, "x2": 0.420, "y2": 0.560}
+    DEFAULT_RIGHT_TEXT = {"x1": 0.655, "y1": 0.235, "x2": 0.945, "y2": 0.880}
+    DEFAULT_ROW_CENTERS = [0.307, 0.474, 0.638, 0.806]
+
+
 MINIGAME_REGISTRY = {
     "nasi_kotak": NasiKotakHandler,
+    "sembako": SembakoHandler,
 }
 
 
