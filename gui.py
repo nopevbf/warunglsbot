@@ -9,7 +9,7 @@ import threading
 import time
 import tkinter as tk
 from pathlib import Path
-from tkinter import scrolledtext
+from tkinter import scrolledtext, ttk
 
 from warung_bot.bot import WarungBot
 
@@ -54,9 +54,9 @@ class _QueueWriter(io.TextIOBase):
 class WarungBotGUI:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("Warung Life Bot v0.2.0")
-        self.root.geometry("360x515")
-        self.root.minsize(330, 470)
+        self.root.title("Warung Life Bot v0.2.1")
+        self.root.geometry("360x505")
+        self.root.minsize(330, 460)
         self.root.configure(bg=BG_DARK)
         self.root.attributes("-topmost", True)
 
@@ -66,7 +66,11 @@ class WarungBotGUI:
         self._log_queue: queue.Queue[str] = queue.Queue()
         self._status_queue: queue.Queue[tuple[str, int]] = queue.Queue()
 
-        self.var_mode = tk.StringVar(value="warung")
+        self._mode_labels = {
+            "Mode Warung (Default)": "warung",
+            "Mode Laris (Cepat)": "laris",
+        }
+        self.var_mode_label = tk.StringVar(value="Mode Warung (Default)")
         self.var_restock = tk.BooleanVar(value=True)
         self.var_popups = tk.BooleanVar(value=True)
         self.var_autofocus = tk.BooleanVar(value=True)
@@ -120,53 +124,28 @@ class WarungBotGUI:
         )
         self.btn_toggle.pack(fill=tk.X)
 
-        # Mode selector card (Warung default vs Laris turbo)
-        mode_card = tk.Frame(self.root, bg=BG_CARD, padx=12, pady=6)
+        # Mode selector card (dropdown: Mode Warung vs Mode Laris)
+        mode_card = tk.Frame(self.root, bg=BG_CARD, padx=12, pady=8)
         mode_card.pack(fill=tk.X, padx=14, pady=(6, 0))
 
         tk.Label(
             mode_card,
-            text="MODE BOT:",
+            text="MODE BOT",
             bg=BG_CARD,
             fg=FG_MUTED,
             font=("Segoe UI", 8, "bold"),
             anchor="w",
-        ).pack(fill=tk.X)
+        ).pack(side=tk.LEFT, padx=(0, 10))
 
-        mode_row = tk.Frame(mode_card, bg=BG_CARD)
-        mode_row.pack(fill=tk.X, pady=(2, 0))
-
-        self.rb_warung = tk.Radiobutton(
-            mode_row,
-            text="Mode Warung (Default)",
-            variable=self.var_mode,
-            value="warung",
-            command=self._on_mode_change,
-            bg=BG_CARD,
-            fg=FG_TEXT,
-            selectcolor=BG_DARK,
-            activebackground=BG_CARD,
-            activeforeground=FG_TEXT,
+        self.cmb_mode = ttk.Combobox(
+            mode_card,
+            textvariable=self.var_mode_label,
+            values=list(self._mode_labels.keys()),
+            state="readonly",
             font=("Segoe UI", 9, "bold"),
-            cursor="hand2",
         )
-        self.rb_warung.pack(side=tk.LEFT, padx=(0, 8))
-
-        self.rb_laris = tk.Radiobutton(
-            mode_row,
-            text="Mode Laris (Cepat)",
-            variable=self.var_mode,
-            value="laris",
-            command=self._on_mode_change,
-            bg=BG_CARD,
-            fg="#38BDF8",
-            selectcolor=BG_DARK,
-            activebackground=BG_CARD,
-            activeforeground="#38BDF8",
-            font=("Segoe UI", 9, "bold"),
-            cursor="hand2",
-        )
-        self.rb_laris.pack(side=tk.LEFT)
+        self.cmb_mode.pack(side=tk.RIGHT, fill=tk.X, expand=True)
+        self.cmb_mode.bind("<<ComboboxSelected>>", lambda _e: self._on_mode_change())
 
         # Options card
         opts = tk.Frame(self.root, bg=BG_CARD, padx=12, pady=8)
@@ -238,22 +217,26 @@ class WarungBotGUI:
     def _toggle_topmost(self) -> None:
         self.root.attributes("-topmost", bool(self.var_topmost.get()))
 
+    def _current_mode(self) -> str:
+        return self._mode_labels.get(self.var_mode_label.get(), "warung")
+
     def _on_mode_change(self) -> None:
         if self._running:
             return
-        is_laris = self.var_mode.get() == "laris"
+        is_laris = self._current_mode() == "laris"
         warung_state = tk.DISABLED if is_laris else tk.NORMAL
         self.chk_restock.configure(state=warung_state)
         self.chk_popups.configure(state=warung_state)
         if is_laris:
-            self._append_log("Mode dipilih: MODE LARIS (klik cepat, tanpa restok/popup).")
+            self._append_log("Mode dipilih: MODE LARIS (klik cepat + auto-scan etalase acak).")
         else:
             self._append_log("Mode dipilih: MODE WARUNG (default).")
 
     def _set_options_state(self, state: str) -> None:
-        for w in (self.rb_warung, self.rb_laris, self.chk_autofocus, self.chk_dryrun):
+        self.cmb_mode.configure(state="disabled" if state == tk.DISABLED else "readonly")
+        for w in (self.chk_autofocus, self.chk_dryrun):
             w.configure(state=state)
-        if state == tk.NORMAL and self.var_mode.get() == "laris":
+        if state == tk.NORMAL and self._current_mode() == "laris":
             self.chk_restock.configure(state=tk.DISABLED)
             self.chk_popups.configure(state=tk.DISABLED)
         else:
@@ -307,7 +290,7 @@ class WarungBotGUI:
             fg="#FFFFFF",
             activebackground=ACCENT_RED_HOVER,
         )
-        selected_mode = self.var_mode.get()
+        selected_mode = self._current_mode()
         mode_tag = "MODE LARIS (CEPAT)" if selected_mode == "laris" else "MODE WARUNG"
         self.lbl_status.configure(text="● STARTING", bg="#1D4ED8", fg="#DBEAFE")
         self._append_log(f"Menyalakan bot [{mode_tag}] & Windows OCR...")

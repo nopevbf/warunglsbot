@@ -1,14 +1,14 @@
 # Warung Life Simulator Auto-Bot (`warunglsbot`)
 
-**Version:** `0.2.0` | **Repository:** https://github.com/nopevbf/warunglsbot
+**Version:** `0.2.1` | **Repository:** https://github.com/nopevbf/warunglsbot
 
 Bot otomasi desktop Windows untuk **Warung Life Simulator** di **Google Play Games PC (`crosvm`)** menggunakan OCR bawaan Windows 11 (`Windows.Media.Ocr`), `RapidFuzz`, `Pillow`, `NumPy`, dan Win32 `SendInput`.
 
 ## Fitur Utama
 
-- **GUI Mini ON/OFF + Pemilih Mode (`gui.py`)**: Jendela kontrol ringkas *always-on-top* dengan pilihan 2 mode langsung dari GUI:
+- **GUI Mini ON/OFF + Dropdown Pemilih Mode (`gui.py`)**: Jendela kontrol ringkas *always-on-top* dengan dropdown pemilih mode:
   1. **Mode Warung (Default)**: Auto layani pesanan (1–8+ item), auto-restok HP (`neobank`), dan auto-handler popup.
-  2. **Mode Laris (Cepat)**: Mode turbo khusus adu cepat 1 menit — baca kartu putih `PESANAN` (plus fallback balon dialog) lalu klik 20 item etalase **DAPUR** & **MINUMAN & JAJAN** secepat mungkin (`0.03s` delay klik, tanpa overhead restok/popup).
+  2. **Mode Laris (Cepat)**: Mode turbo khusus adu cepat 1 menit — otomatis memindai & memetakan 20 slot etalase **DAPUR** & **MINUMAN & JAJAN** yang diacak tiap ronde (~0.8 detik sekali di awal ronde lalu di-cache), baca kartu putih `PESANAN` (plus fallback balon dialog), dan klik secepat mungkin (`0.03s` delay klik, tanpa overhead restok/popup).
 - **Auto Layani Pesanan (1–8+ Item)**:
   - Mendeteksi sticky note kuning `PESANAN` secara dinamis ke bawah (mendukung pesanan pendek maupun panjang 4–8+ item seperti 7 macam).
   - Mendukung nama barang 2 baris (mis. `Makanan kucing`, `Granita Teh Tarik`) dan fallback baca dialog pembeli untuk **Konter Pulsa** (`Top-up DANA 50 ribu`, `2 GB`, `5 GB`, `10 GB`).

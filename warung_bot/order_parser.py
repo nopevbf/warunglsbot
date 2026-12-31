@@ -177,6 +177,105 @@ def crop_laris_order_card(client_img: Image.Image, laris_cfg: Dict[str, Any]) ->
     return raw_crop
 
 
+# Fixed 2x5 slot geometry for Mode Laris left (DAPUR) and right (MINUMAN & JAJAN) panels
+LARIS_ROW_BOUNDS: List[Tuple[float, float, float]] = [
+    (0.244, 0.388, 0.315),
+    (0.391, 0.534, 0.460),
+    (0.538, 0.681, 0.608),
+    (0.685, 0.828, 0.755),
+    (0.832, 0.975, 0.903),
+]
+LARIS_PANELS: List[Tuple[str, Tuple[float, float], List[Tuple[float, float, float]]]] = [
+    ("dapur", (0.018, 0.270), [(0.022, 0.143, 0.082), (0.146, 0.266, 0.205)]),
+    ("minuman_jajan", (0.728, 0.982), [(0.733, 0.854, 0.793), (0.857, 0.977, 0.916)]),
+]
+
+
+def compute_laris_shelf_signature(client_img: Image.Image) -> np.ndarray:
+    """Fast (~1ms) visual fingerprint of the 20 Mode Laris shelf slots to detect shuffles."""
+    w, h = client_img.size
+    samples: List[np.ndarray] = []
+    for _, _, cols in LARIS_PANELS:
+        for cx1, cx2, _ in cols:
+            for ry1, ry2, _ in LARIS_ROW_BOUNDS:
+                # Sample the upper-left thumbnail icon inside each card
+                ix1 = int((cx1 + (cx2 - cx1) * 0.12) * w)
+                ix2 = int((cx1 + (cx2 - cx1) * 0.55) * w)
+                iy1 = int((ry1 + (ry2 - ry1) * 0.10) * h)
+                iy2 = int((ry1 + (ry2 - ry1) * 0.62) * h)
+                thumb = client_img.crop((ix1, iy1, ix2, iy2)).resize((4, 4), Image.Resampling.BILINEAR)
+                samples.append(np.asarray(thumb, dtype=np.float32).reshape(-1))
+    return np.concatenate(samples)
+
+
+def scan_laris_shelves(
+    client_img: Image.Image,
+    ocr: Any,
+    laris_parser: "OrderParser",
+) -> Dict[str, Tuple[float, float]]:
+    """OCR both Mode Laris shelf panels (2 calls total) and map each item_key to its live slot center."""
+    w, h = client_img.size
+    mapped: Dict[str, Tuple[float, float]] = {}
+
+    for _, (px1, px2), cols in LARIS_PANELS:
+        py1 = LARIS_ROW_BOUNDS[0][0]
+        py2 = LARIS_ROW_BOUNDS[-1][1]
+        x1_px, x2_px = int(px1 * w), int(px2 * w)
+        y1_px, y2_px = int(py1 * h), int(py2 * h)
+        panel_arr = np.asarray(client_img.crop((x1_px, y1_px, x2_px, y2_px)), dtype=np.int16)
+        ph, pw = panel_arr.shape[:2]
+        if ph <= 0 or pw <= 0:
+            continue
+
+        # Keep ONLY the bottom ~32% label strip of each row (pure white text on dark blue card)
+        clean = np.full((ph, pw), 255, dtype=np.uint8)
+        r, g, b = panel_arr[:, :, 0], panel_arr[:, :, 1], panel_arr[:, :, 2]
+        white_txt = (r >= 195) & (g >= 195) & (b >= 195)
+
+        for ry1, ry2, _ in LARIS_ROW_BOUNDS:
+            lbl_y1 = max(0, int(((ry1 + (ry2 - ry1) * 0.64) - py1) * h))
+            lbl_y2 = min(ph, int(((ry2 - (ry2 - ry1) * 0.04) - py1) * h))
+            if lbl_y2 > lbl_y1:
+                clean[lbl_y1:lbl_y2, :] = np.where(white_txt[lbl_y1:lbl_y2, :], 0, 255)
+
+        scale = 2.0
+        res = ocr.recognize_image(
+            Image.fromarray(clean, mode="L"),
+            scale=scale,
+            deskew_deg=0.0,
+            high_contrast=False,
+        )
+
+        # Bucket OCR words into the 2x5 (col, row) slots
+        slot_words: Dict[Tuple[int, int], List[Tuple[float, str]]] = {}
+        mid_x_norm = (cols[0][1] + cols[1][0]) * 0.5
+        for line in res.get("lines", []):
+            for wd in line.get("words", []):
+                txt = str(wd.get("text", "")).strip()
+                if not txt:
+                    continue
+                xc_norm = (x1_px + (float(wd["x"]) + float(wd["w"]) * 0.5) / scale) / w
+                yc_norm = (y1_px + (float(wd["y"]) + float(wd["h"]) * 0.5) / scale) / h
+                col_idx = 0 if xc_norm < mid_x_norm else 1
+                row_idx = min(
+                    range(len(LARIS_ROW_BOUNDS)),
+                    key=lambda ri: abs(yc_norm - (LARIS_ROW_BOUNDS[ri][0] + LARIS_ROW_BOUNDS[ri][1]) * 0.5),
+                )
+                slot_words.setdefault((col_idx, row_idx), []).append((xc_norm, txt))
+
+        for (col_idx, row_idx), wlist in slot_words.items():
+            wlist.sort(key=lambda item: item[0])
+            label_txt = " ".join(t for _, t in wlist)
+            m = laris_parser.match_item(label_txt)
+            if m and m[1] >= 72:
+                item_key = m[0]
+                cx = cols[col_idx][2]
+                cy = LARIS_ROW_BOUNDS[row_idx][2]
+                mapped[item_key] = (cx, cy)
+
+    return mapped
+
+
 class OrderParser:
     """Matches OCR output from PESANAN sticky note (including 2-line wrapped item names)."""
 

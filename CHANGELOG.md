@@ -4,6 +4,12 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.2.1] - 2026-12-31
+
+### Changed
+- Replace GUI mode radio buttons with a compact readonly dropdown (`ttk.Combobox`) to switch between **Mode Warung (Default)** and **Mode Laris (Cepat)**.
+- Add automatic 2-panel shelf OCR scanner (`scan_laris_shelves`) with visual fingerprint caching (`compute_laris_shelf_signature`) so Mode Laris dynamically maps all 20 shuffled shelf slots once per match (~0.8s) and reuses the cached live coordinates at zero OCR overhead for the rest of the round.
+
 ## [0.2.0] - 2026-12-31
 
 ### Added

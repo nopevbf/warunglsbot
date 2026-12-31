@@ -14,12 +14,14 @@ from .ocr_worker import WinRTOcrWorker
 from .order_parser import (
     OrderItem,
     OrderParser,
+    compute_laris_shelf_signature,
     crop_dynamic_order_note,
     crop_laris_order_card,
     crop_order_text,
     crop_region,
     is_laris_order_visible,
     is_order_note_visible,
+    scan_laris_shelves,
 )
 from .popups import PopupHandler
 from .restock import RestockManager
@@ -85,6 +87,8 @@ class WarungBot:
         self._last_failed_item: str | None = None
         self._stuck_repeats = 0
         self._last_unparsed_sig: str = ""
+        self._laris_shelf_sig: Any = None
+        self._laris_shelf_map: Dict[str, tuple[float, float]] = {}
 
     def _log(self, msg: str) -> None:
         ts = time.strftime("%H:%M:%S")
@@ -393,12 +397,32 @@ class WarungBot:
                 self._stuck_repeats = 0
         return True
 
+    def _ensure_laris_shelf_map(self, client_img, ocr: WinRTOcrWorker, force: bool = False) -> None:
+        """Auto-map all 20 shuffled Mode Laris shelf slots once per match (cached via ~1ms visual signature)."""
+        sig = compute_laris_shelf_signature(client_img)
+        need_scan = force or not self._laris_shelf_map or self._laris_shelf_sig is None
+        if not need_scan and self._laris_shelf_sig is not None:
+            diff = float(abs(sig - self._laris_shelf_sig).mean())
+            if diff >= 12.0:
+                need_scan = True
+        if not need_scan:
+            return
+
+        mapped = scan_laris_shelves(client_img, ocr, self.laris_parser)
+        if len(mapped) >= 6:
+            self._laris_shelf_map = mapped
+            self._laris_shelf_sig = sig
+            self._log(f"[LARIS] Etalase acak dipetakan otomatis ({len(mapped)}/20 item terdeteksi).")
+
     def _process_laris_frame(self, win: WindowRect, client_img, ocr: WinRTOcrWorker) -> bool:
-        """Turbo order-click loop for Mode Laris (zero restock/popup overhead, minimal delays)."""
+        """Turbo order-click loop for Mode Laris (zero restock/popup overhead, auto-maps shuffled shelves)."""
         visible, _ = is_laris_order_visible(client_img, self.laris_cfg)
         if not visible:
             self._last_unparsed_sig = ""
             return False
+
+        # Auto-detect shuffled shelves once per match (~0.5s first time, ~1ms cached thereafter)
+        self._ensure_laris_shelf_map(client_img, ocr)
 
         card_crop = crop_laris_order_card(client_img, self.laris_cfg)
         ocr_res = ocr.recognize_image(
@@ -410,7 +434,7 @@ class WarungBot:
         orders = self.laris_parser.parse(ocr_res)
         pending = [o for o in orders if o.remaining > 0]
 
-        # Fast fallback: speech bubble next to customer portrait (e.g. "Soda kaleng 1.")
+        # Fast fallback: speech bubble next to customer portrait (e.g. "Soda 3, es krim 1.")
         if not pending or self.laris_parser.has_unmatched_pending_counter(ocr_res, orders):
             sb_cfg = self.laris_cfg.get(
                 "speech_bubble",
@@ -435,6 +459,10 @@ class WarungBot:
                 self._last_unparsed_sig = raw_txt
             return False
 
+        # If any ordered item wasn't in our cached shelf map yet, force 1 quick re-scan
+        if any(o.item_key not in self._laris_shelf_map for o in pending):
+            self._ensure_laris_shelf_map(client_img, ocr, force=True)
+
         self._last_unparsed_sig = ""
         summary = ", ".join(f"{o.item_key} ({o.done}/{o.total})" for o in pending)
         self._log(f"[LARIS] {summary}")
@@ -442,11 +470,12 @@ class WarungBot:
         click_delay = float(self.laris_cfg.get("click_delay_sec", 0.03))
         between_delay = float(self.laris_cfg.get("between_items_delay_sec", 0.02))
         for idx, order in enumerate(pending):
-            sx, sy = win.norm_to_screen(*order.pos)
+            target_pos = self._laris_shelf_map.get(order.item_key, order.pos)
+            sx, sy = win.norm_to_screen(*target_pos)
             if self.dry_run:
                 self._log(f"  [DRY-RUN] Klik {order.item_key} x{order.remaining} di ({sx}, {sy})")
             else:
-                click_norm(win, order.pos[0], order.pos[1], clicks=order.remaining, delay_sec=click_delay)
+                click_norm(win, target_pos[0], target_pos[1], clicks=order.remaining, delay_sec=click_delay)
                 if idx + 1 < len(pending) and between_delay > 0:
                     time.sleep(between_delay)
 
