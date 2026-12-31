@@ -133,6 +133,7 @@
     "check_every_n_loops": 5,
     "min_stock_threshold": 5,
     "restock_below": 6,
+    "plus5_clicks": 2,
     "cooldown_sec": 25,
     "badge_offset": [0.030, -0.017],
     "badge_size": [0.026, 0.038],

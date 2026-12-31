@@ -1,6 +1,6 @@
 # Warung Life Simulator Auto-Bot (`warunglsbot`)
 
-**Version:** `0.5.1` | **Repository:** https://github.com/nopevbf/warunglsbot
+**Version:** `0.5.2` | **Repository:** https://github.com/nopevbf/warunglsbot
 
 Bot otomasi desktop Windows untuk **Warung Life Simulator** di **Google Play Games PC (`crosvm`)** menggunakan OCR bawaan Windows 11 (`Windows.Media.Ocr`), `RapidFuzz`, `Pillow`, `NumPy`, dan Win32 `SendInput`.
 
@@ -20,8 +20,9 @@ Bot otomasi desktop Windows untuk **Warung Life Simulator** di **Google Play Gam
 - **Auto-Restok via HP (`neobank`) — Prioritas Stok `< 6`**:
   - Membaca badge stok aktual etalase (dengan masker lingkaran dalam agar tepi putih badge tidak salah terbaca `0`) dan mengecualikan etalase **Konter Pulsa** (stok tak terbatas).
   - Jika stok barang pesanan `< 6`, bot mengutamakan restok **terlebih dahulu** sebelum melayani pesanan.
-  - Alur lengkap dengan delay santai antar transisi: `STOK` → `Belanja lewat HP` → `+5` → `Checkout` → `Lanjut: Pilih Kurir` → `Reguler` (atau lanjut langsung bila `Instan` sudah terpilih) → `Bayar` → `neobank` → `Ya, bayar` → `TUTUP HP`.
+  - Alur lengkap dengan delay santai antar transisi: `STOK` → `Belanja lewat HP` → **`+5` (2x = `+10`)** → `Checkout` → `Lanjut: Pilih Kurir` → `Reguler` (atau lanjut langsung bila `Instan` sudah terpilih) → `Bayar` → `neobank` → `Ya, bayar` → `TUTUP HP`.
 - **Auto-Handler Popup Pilihan**:
+  - `PESANAN BORONGAN` → klik **`Terima`**.
   - `MINTA NGUTANG` (3 tombol) → otomatis deteksi dinamis & klik **`CICIL 0%`**.
   - `MINTA NGUTANG` (2 tombol) → klik **`Kasih utang`**.
   - Popup mini-game / tip → klik **`Nanti saja`**.
@@ -85,12 +86,17 @@ warunglife/
 ├── run.bat / .ps1         # Launcher CLI
 └── warung_bot/
     ├── bot.py             # Loop utama & prioritas restok/pesanan
+    ├── minigames.py       # Handler Mode Mini Game (Nasi Kotak, Sembako, Pesanan Asep)
     ├── ocr_worker.py      # Worker persisten Windows.Media.Ocr
-    ├── order_parser.py    # Deteksi & parsing sticky note dinamis + dialog fallback
-    ├── popups.py          # Detektor popup (CICIL 0%, Kasih utang, Nanti saja)
-    ├── restock.py         # Pembaca badge stok & alur restok HP neobank
+    ├── order_parser.py    # Deteksi & parsing sticky note 1/2 kolom + Mode Laris
+    ├── popups.py          # Detektor popup (CICIL 0%, Borongan, Kasih utang, Nanti saja)
+    ├── restock.py         # Pembaca badge stok & alur restok HP neobank (+5 x2)
     └── win32_io.py        # Lock jendela crosvm, viewport 16:9, & Win32 SendInput
 ```
+
+## Bug yang Diketahui (Known Issues)
+
+- **Auto-Restok saat Stok Habis (`0`) atau `= 2`**: Jika stok suatu barang di etalase sudah habis (`0`) atau tinggal `2`, fitur **auto-restok** saat ini masih belum bisa berjalan dengan benar (sedang dicatat untuk perbaikan di versi berikutnya).
 
 ## Versi & Changelog
 

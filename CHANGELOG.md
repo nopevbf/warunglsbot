@@ -4,6 +4,12 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.5.2] - 2027-01-01
+
+### Changed
+- Update Mode Warung auto-restock (`warung_bot/restock.py`, `config.json`) to click **`+5` twice** (`plus5_clicks: 2`, adding `+10` units per restocked item with `0.35s` delay between clicks).
+- Document known auto-restock issue in `README.md` (when stock is empty/`0` or `= 2`, auto-restock currently does not trigger reliably).
+
 ## [0.5.1] - 2027-01-01
 
 ### Added

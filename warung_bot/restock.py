@@ -290,9 +290,10 @@ class RestockManager:
         self._click_btn(win, "stok", wait_sec=self._delay("after_stok", 1.4))
         self._click_btn(win, "belanja_lewat_hp", wait_sec=self._delay("after_belanja_hp", 2.0))
 
-        # 2. Scan kartu di BELANJA ONLINE (sudah terurut dari stok terkecil) & klik +5
+        # 2. Scan kartu di BELANJA ONLINE (sudah terurut dari stok terkecil) & klik +5 (2x = +10)
         shop_img = grab_client_image(win)
         added_count = 0
+        plus5_clicks = max(1, int(self.restock_cfg.get("plus5_clicks", 2)))
         plus5_wait = self._delay("after_plus5", 0.55)
         for idx, card in enumerate(self.shop_cards):
             card_crop = self._crop(shop_img, card["region"])
@@ -302,8 +303,8 @@ class RestockManager:
 
             if is_low or is_target:
                 px, py = card["plus5"]
-                print(f"  -> [+5] Kartu #{idx + 1} (stok={stock}): {card_text[:40]}")
-                click_norm(win, px, py, clicks=1)
+                print(f"  -> [+5 x{plus5_clicks}] Kartu #{idx + 1} (stok={stock}): {card_text[:40]}")
+                click_norm(win, px, py, clicks=plus5_clicks, delay_sec=0.35)
                 time.sleep(plus5_wait)
                 added_count += 1
             elif stock is not None and stock >= self.restock_below and not targets:
@@ -317,7 +318,7 @@ class RestockManager:
             return False
 
         # 3. Checkout -> Lanjut: Pilih Kurir
-        print(f"[RESTOK] {added_count} barang ditambah (+5) -> Checkout...")
+        print(f"[RESTOK] {added_count} barang ditambah (+{5 * plus5_clicks}) -> Checkout...")
         self._click_btn(win, "checkout", wait_sec=self._delay("after_checkout", 1.5))
         self._click_btn(win, "lanjut_pilih_kurir", wait_sec=self._delay("after_lanjut_kurir", 1.5))
 
