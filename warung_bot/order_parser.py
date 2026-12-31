@@ -115,6 +115,68 @@ def crop_order_text(note_crop: Image.Image) -> Image.Image:
     return note_crop.crop((int(w * 0.20), 0, w, h))
 
 
+def is_laris_order_visible(client_img: Image.Image, laris_cfg: Dict[str, Any]) -> Tuple[bool, float]:
+    """Detect whether the Mode Laris blue 'PESANAN' pill + white order card is visible."""
+    w, h = client_img.size
+    pill = laris_cfg.get("order_pill", {"x1": 0.340, "y1": 0.508, "x2": 0.470, "y2": 0.560})
+    pbox = (int(pill["x1"] * w), int(pill["y1"] * h), int(pill["x2"] * w), int(pill["y2"] * h))
+    parr = np.asarray(client_img.crop(pbox), dtype=np.int16)
+    if parr.size == 0:
+        return False, 0.0
+    pr, pg, pb = parr[:, :, 0], parr[:, :, 1], parr[:, :, 2]
+    blue_ratio = float(((pb >= 195) & (pg >= 145) & (pr <= 125) & ((pb - pr) >= 80)).mean())
+
+    card = laris_cfg.get("order_card", {"x1": 0.300, "y1": 0.545, "x2": 0.512, "y2": 0.635})
+    cbox = (int(card["x1"] * w), int(card["y1"] * h), int(card["x2"] * w), int(card["y2"] * h))
+    carr = np.asarray(client_img.crop(cbox), dtype=np.int16)
+    if carr.size == 0:
+        return False, 0.0
+    cr, cg, cb = carr[:, :, 0], carr[:, :, 1], carr[:, :, 2]
+    white_ratio = float(((cr >= 210) & (cg >= 215) & (cb >= 220)).mean())
+    return (blue_ratio >= 0.22 and white_ratio >= 0.35), white_ratio
+
+
+def crop_laris_order_card(client_img: Image.Image, laris_cfg: Dict[str, Any]) -> Image.Image:
+    """Dynamically crop the white Mode Laris order card (trims left icon strip for fast OCR)."""
+    w, h = client_img.size
+    card = laris_cfg.get("order_card", {"x1": 0.300, "y1": 0.545, "x2": 0.512, "y2": 0.635, "max_y2": 0.800})
+    x1 = int(card["x1"] * w)
+    x2 = int(card["x2"] * w)
+    y1 = int(card["y1"] * h)
+    base_y2 = float(card.get("y2", 0.635))
+    max_y2 = float(card.get("max_y2", 0.800))
+    scan_y2 = int(min(1.0, max_y2) * h)
+
+    band = np.asarray(client_img.crop((x1, y1, x2, scan_y2)), dtype=np.int16)
+    final_y2 = base_y2
+    if band.size > 0:
+        r, g, b = band[:, :, 0], band[:, :, 1], band[:, :, 2]
+        wmask = (r >= 210) & (g >= 215) & (b >= 220)
+        row_cov = wmask.mean(axis=1)
+        last_white = 0
+        gap = 0
+        started = False
+        gap_limit = max(6, int(h * 0.010))
+        for i, cov in enumerate(row_cov):
+            if cov >= 0.45:
+                started = True
+                last_white = i
+                gap = 0
+            elif started:
+                gap += 1
+                if gap >= gap_limit:
+                    break
+        if started and last_white > 0:
+            det_y2 = min(max_y2, ((y1 + last_white + 1) / h) + 0.008)
+            final_y2 = max(base_y2, det_y2)
+
+    raw_crop = client_img.crop((x1, y1, x2, int(final_y2 * h)))
+    cw, ch = raw_crop.size
+    if cw >= 60:
+        return raw_crop.crop((int(cw * 0.17), 0, cw, ch))
+    return raw_crop
+
+
 class OrderParser:
     """Matches OCR output from PESANAN sticky note (including 2-line wrapped item names)."""
 
@@ -339,27 +401,42 @@ class OrderParser:
                 else:
                     lines.append([w])
 
-        tokens: List[str] = []
+        line_texts: List[str] = []
         for ln in lines:
             ln.sort(key=lambda item: item["x"])
-            tokens.extend(item["text"] for item in ln)
+            txt = " ".join(item["text"] for item in ln).strip()
+            if txt:
+                line_texts.append(txt)
 
-        # Greedy longest-window match (3 -> 2 -> 1 words) to handle wrapped multi-word names
+        # Match line-by-line first so adjacent items never swallow each other;
+        # combine 2 adjacent lines only when a single line doesn't match cleanly (wrapped names).
         orders: List[OrderItem] = []
         seen_keys: set[str] = set()
+        min_score = max(self.threshold, 84)
         i = 0
-        while i < len(tokens):
+        while i < len(line_texts):
+            cur = line_texts[i]
+            m1 = self.match_item(cur)
             matched_step = None
-            for span in (3, 2, 1):
-                if i + span > len(tokens):
-                    continue
-                cand = " ".join(tokens[i : i + span])
-                m = self.match_item(cand)
-                if m and m[1] >= max(self.threshold, 84):
-                    matched_step = (span, m[0], m[1], cand)
-                    break
+            if m1 and m1[1] >= min_score:
+                # Check if combining with next line yields an exact/better multi-line wrapped match
+                if i + 1 < len(line_texts):
+                    nxt_m = self.match_item(line_texts[i + 1])
+                    if not (nxt_m and nxt_m[1] >= min_score):
+                        comb = f"{cur} {line_texts[i + 1]}"
+                        m2 = self.match_item(comb)
+                        if m2 and m2[1] > m1[1]:
+                            matched_step = (2, m2[0], m2[1], comb)
+                if matched_step is None:
+                    matched_step = (1, m1[0], m1[1], cur)
+            elif i + 1 < len(line_texts):
+                comb = f"{cur} {line_texts[i + 1]}"
+                m2 = self.match_item(comb)
+                if m2 and m2[1] >= min_score:
+                    matched_step = (2, m2[0], m2[1], comb)
+
             if matched_step:
-                span, item_key, score, cand = matched_step
+                step, item_key, score, cand = matched_step
                 if item_key not in seen_keys:
                     seen_keys.add(item_key)
                     meta = self.items_cfg[item_key]
@@ -374,7 +451,7 @@ class OrderParser:
                             score=score,
                         )
                     )
-                i += span
+                i += step
             else:
                 i += 1
         return orders

@@ -43,6 +43,12 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Otomatis fokuskan jendela game sebelum klik.",
     )
+    parser.add_argument(
+        "--mode",
+        choices=["warung", "laris"],
+        default="warung",
+        help="Pilih mode: 'warung' (default) atau 'laris' (klik cepat).",
+    )
     return parser.parse_args()
 
 
@@ -54,6 +60,7 @@ def main() -> None:
         debug=args.debug,
         enable_restock=not args.no_restock,
         auto_focus=args.auto_focus,
+        mode=args.mode,
     )
     bot.run(once=args.once)
 

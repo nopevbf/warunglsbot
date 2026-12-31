@@ -324,5 +324,132 @@
       "pos": [0.322, 0.875],
       "aliases": ["10 gb", "10gb", "kuota 10 gb", "paket data 10 gb", "paket data 10gb", "paket 10 gb", "pulsa 10 gb", "data 10 gb", "data 10gb"]
     }
+  },
+  "laris": {
+    "loop_interval_sec": 0.05,
+    "click_delay_sec": 0.03,
+    "between_items_delay_sec": 0.02,
+    "post_order_cooldown_sec": 0.08,
+    "order_pill": {
+      "x1": 0.340,
+      "y1": 0.508,
+      "x2": 0.470,
+      "y2": 0.560
+    },
+    "order_card": {
+      "x1": 0.300,
+      "y1": 0.556,
+      "x2": 0.512,
+      "y2": 0.635,
+      "max_y2": 0.800
+    },
+    "speech_bubble": {
+      "x1": 0.555,
+      "y1": 0.215,
+      "x2": 0.725,
+      "y2": 0.335
+    },
+    "items": {
+      "Kopi Sachet": {
+        "category": "dapur",
+        "pos": [0.082, 0.315],
+        "aliases": ["kopi sachet", "kopi saset", "kopi"]
+      },
+      "Minyak Goreng": {
+        "category": "dapur",
+        "pos": [0.205, 0.315],
+        "aliases": ["minyak goreng", "minyak", "migor"]
+      },
+      "Garam": {
+        "category": "dapur",
+        "pos": [0.082, 0.460],
+        "aliases": ["garam", "garam segitiga emas", "garam segitiga"]
+      },
+      "Rinso": {
+        "category": "dapur",
+        "pos": [0.205, 0.460],
+        "aliases": ["rinso", "deterjen", "sabun cuci"]
+      },
+      "Mie Goreng": {
+        "category": "dapur",
+        "pos": [0.082, 0.608],
+        "aliases": ["mie goreng", "mi goreng", "indomie goreng"]
+      },
+      "Beras": {
+        "category": "dapur",
+        "pos": [0.205, 0.608],
+        "aliases": ["beras", "beras 1 kg", "beras 1kg"]
+      },
+      "Gula": {
+        "category": "dapur",
+        "pos": [0.082, 0.755],
+        "aliases": ["gula", "gula pasir", "gula pasir 1/2 kg"]
+      },
+      "Mie Rebus": {
+        "category": "dapur",
+        "pos": [0.205, 0.755],
+        "aliases": ["mie rebus", "mi rebus", "mie kuah"]
+      },
+      "Sunlight": {
+        "category": "dapur",
+        "pos": [0.082, 0.903],
+        "aliases": ["sunlight", "sabun piring", "cuci piring"]
+      },
+      "Telur": {
+        "category": "dapur",
+        "pos": [0.205, 0.903],
+        "aliases": ["telur", "telor"]
+      },
+      "Air Mineral": {
+        "category": "minuman_jajan",
+        "pos": [0.793, 0.315],
+        "aliases": ["air mineral", "air mineral 600 ml", "aqua", "air"]
+      },
+      "Granita Cappucino": {
+        "category": "minuman_jajan",
+        "pos": [0.916, 0.315],
+        "aliases": ["granita cappucino", "granita cappuccino", "cappucino", "cappuccino"]
+      },
+      "Susu Kotak": {
+        "category": "minuman_jajan",
+        "pos": [0.793, 0.460],
+        "aliases": ["susu kotak", "susu"]
+      },
+      "Es Krim": {
+        "category": "minuman_jajan",
+        "pos": [0.916, 0.460],
+        "aliases": ["es krim", "eskrim", "ice cream"]
+      },
+      "Granita Teh Tarik": {
+        "category": "minuman_jajan",
+        "pos": [0.793, 0.608],
+        "aliases": ["granita teh tarik", "teh tarik", "granita teh"]
+      },
+      "Biskuit": {
+        "category": "minuman_jajan",
+        "pos": [0.916, 0.608],
+        "aliases": ["biskuit", "biskut", "biskuit kaleng"]
+      },
+      "Roti": {
+        "category": "minuman_jajan",
+        "pos": [0.793, 0.755],
+        "aliases": ["roti", "roti sobek", "roti tawar"]
+      },
+      "Permen": {
+        "category": "minuman_jajan",
+        "pos": [0.916, 0.755],
+        "aliases": ["permen", "gula gula"]
+      },
+      "Ciki": {
+        "category": "minuman_jajan",
+        "pos": [0.793, 0.903],
+        "aliases": ["ciki", "chiki", "snack"]
+      },
+      "Soda": {
+        "category": "minuman_jajan",
+        "pos": [0.916, 0.903],
+        "aliases": ["soda", "soda kaleng", "minuman soda", "minuman soda kaleng"]
+      }
+    }
   }
 }

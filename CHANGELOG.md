@@ -4,6 +4,12 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.2.0] - 2026-12-31
+
+### Added
+- Add **Mode Laris (Cepat / Turbo)** (`--mode laris`) for the 1-minute speed-battle layout with all 20 Mode Laris shelf coordinates (`DAPUR` & `MINUMAN & JAJAN`, including `Minyak Goreng` and `Es Krim`), dynamic white `PESANAN` card detector, speech-bubble fallback, and ultra-fast click delays (`0.03s` click delay, `0.05s` loop interval, zero restock/popup overhead).
+- Add 2-mode selector directly in the floating GUI (`gui.py`) to switch between **Mode Warung (Default)** and **Mode Laris (Cepat)**.
+
 ## [0.1.0] - 2026-12-31
 
 ### Added

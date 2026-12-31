@@ -15,8 +15,10 @@ from .order_parser import (
     OrderItem,
     OrderParser,
     crop_dynamic_order_note,
+    crop_laris_order_card,
     crop_order_text,
     crop_region,
+    is_laris_order_visible,
     is_order_note_visible,
 )
 from .popups import PopupHandler
@@ -41,12 +43,14 @@ class WarungBot:
         enable_restock: bool = True,
         enable_popups: bool = True,
         auto_focus: bool = False,
+        mode: str = "warung",
         stop_event: Optional[threading.Event] = None,
         log_cb: Optional[Callable[[str], None]] = None,
         status_cb: Optional[Callable[[str, int], None]] = None,
     ) -> None:
         self.config_path = config_path
         self.cfg: Dict[str, Any] = json.loads(config_path.read_text(encoding="utf-8"))
+        self.mode = mode if mode in ("warung", "laris") else "warung"
         self.dry_run = dry_run
         self.debug = debug
         self.auto_focus = auto_focus
@@ -57,6 +61,12 @@ class WarungBot:
         self.parser = OrderParser(
             self.cfg["items"],
             threshold=int(self.cfg.get("fuzzy_match_threshold", 74)),
+        )
+        laris_cfg = self.cfg.get("laris", {})
+        self.laris_cfg: Dict[str, Any] = laris_cfg
+        self.laris_parser = OrderParser(
+            laris_cfg.get("items", self.cfg["items"]),
+            threshold=72,
         )
         self.popups = PopupHandler(self.cfg)
         if not enable_popups:
@@ -161,6 +171,9 @@ class WarungBot:
                 return False
 
         win, client_img = grab_game_viewport(win)
+
+        if self.mode == "laris":
+            return self._process_laris_frame(win, client_img, ocr)
 
         # Prioritas 1: tutup popup pilihan (misal mini-game tip -> klik "Nanti saja")
         if self.popups.handle_if_present(client_img, win, ocr, dry_run=self.dry_run):
@@ -380,18 +393,89 @@ class WarungBot:
                 self._stuck_repeats = 0
         return True
 
+    def _process_laris_frame(self, win: WindowRect, client_img, ocr: WinRTOcrWorker) -> bool:
+        """Turbo order-click loop for Mode Laris (zero restock/popup overhead, minimal delays)."""
+        visible, _ = is_laris_order_visible(client_img, self.laris_cfg)
+        if not visible:
+            self._last_unparsed_sig = ""
+            return False
+
+        card_crop = crop_laris_order_card(client_img, self.laris_cfg)
+        ocr_res = ocr.recognize_image(
+            card_crop,
+            scale=2.0,
+            deskew_deg=0.0,
+            high_contrast=False,
+        )
+        orders = self.laris_parser.parse(ocr_res)
+        pending = [o for o in orders if o.remaining > 0]
+
+        # Fast fallback: speech bubble next to customer portrait (e.g. "Soda kaleng 1.")
+        if not pending or self.laris_parser.has_unmatched_pending_counter(ocr_res, orders):
+            sb_cfg = self.laris_cfg.get(
+                "speech_bubble",
+                {"x1": 0.555, "y1": 0.215, "x2": 0.725, "y2": 0.335},
+            )
+            sb_ocr = ocr.recognize_image(
+                crop_region(client_img, sb_cfg),
+                scale=2.0,
+                deskew_deg=0.0,
+                high_contrast=False,
+            )
+            done_or_matched = {o.item_key for o in orders}
+            sb_orders = self.laris_parser.parse_dialogue(sb_ocr, exclude_keys=done_or_matched)
+            if sb_orders:
+                orders.extend(sb_orders)
+                pending = [o for o in orders if o.remaining > 0]
+
+        if not pending:
+            raw_txt = (ocr_res.get("text") or "").strip()
+            if raw_txt and raw_txt != self._last_unparsed_sig:
+                self._log(f"[LARIS:OCR] Belum cocok: {raw_txt!r}")
+                self._last_unparsed_sig = raw_txt
+            return False
+
+        self._last_unparsed_sig = ""
+        summary = ", ".join(f"{o.item_key} ({o.done}/{o.total})" for o in pending)
+        self._log(f"[LARIS] {summary}")
+
+        click_delay = float(self.laris_cfg.get("click_delay_sec", 0.03))
+        between_delay = float(self.laris_cfg.get("between_items_delay_sec", 0.02))
+        for idx, order in enumerate(pending):
+            sx, sy = win.norm_to_screen(*order.pos)
+            if self.dry_run:
+                self._log(f"  [DRY-RUN] Klik {order.item_key} x{order.remaining} di ({sx}, {sy})")
+            else:
+                click_norm(win, order.pos[0], order.pos[1], clicks=order.remaining, delay_sec=click_delay)
+                if idx + 1 < len(pending) and between_delay > 0:
+                    time.sleep(between_delay)
+
+        if self.dry_run:
+            return True
+
+        self.orders_served += 1
+        time.sleep(float(self.laris_cfg.get("post_order_cooldown_sec", 0.08)))
+        return True
+
     def run(self, once: bool = False) -> None:
         hotkeys = self.cfg.get("hotkeys", {})
         pause_vk = int(hotkeys.get("pause_vk", 119))  # F8
         stop_vk = int(hotkeys.get("stop_vk", 120))  # F9
         pause_lbl = hotkeys.get("pause_label", "F8")
         stop_lbl = hotkeys.get("stop_label", "F9")
-        interval = float(self.cfg.get("loop_interval_sec", 0.45))
+        interval = (
+            float(self.laris_cfg.get("loop_interval_sec", 0.05))
+            if self.mode == "laris"
+            else float(self.cfg.get("loop_interval_sec", 0.45))
+        )
 
+        mode_label = "MODE LARIS (TURBO)" if self.mode == "laris" else "MODE WARUNG (DEFAULT)"
         print("=" * 60)
         print("  Warung Life Simulator Auto-Bot")
-        print(f"  Mode       : {'DRY-RUN (tanpa klik)' if self.dry_run else 'LIVE AUTO-CLICK'}")
-        print(f"  Auto-Restok: {'AKTIF' if self.restock.enabled else 'NONAKTIF'}")
+        print(f"  Mode Game  : {mode_label}")
+        print(f"  Eksekusi   : {'DRY-RUN (tanpa klik)' if self.dry_run else 'LIVE AUTO-CLICK'}")
+        if self.mode == "warung":
+            print(f"  Auto-Restok: {'AKTIF' if self.restock.enabled else 'NONAKTIF'}")
         print(f"  Hotkey     : [{pause_lbl}] Pause/Resume | [{stop_lbl}] Stop | Ctrl+C Stop")
         print("=" * 60)
 
