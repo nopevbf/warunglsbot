@@ -398,12 +398,13 @@ class WarungBot:
         return True
 
     def _ensure_laris_shelf_map(self, client_img, ocr: WinRTOcrWorker, force: bool = False) -> None:
-        """Auto-map all 20 shuffled Mode Laris shelf slots once per match (cached via ~1ms visual signature)."""
+        """Auto-map all 20 shuffled Mode Laris shelf slots once per match (cached via per-slot signature)."""
         sig = compute_laris_shelf_signature(client_img)
         need_scan = force or not self._laris_shelf_map or self._laris_shelf_sig is None
         if not need_scan and self._laris_shelf_sig is not None:
-            diff = float(abs(sig - self._laris_shelf_sig).mean())
-            if diff >= 12.0:
+            # Only re-scan if >= 4 out of 20 slots changed simultaneously (ignores 1-2 clicked card animations!)
+            slot_diffs = abs(sig - self._laris_shelf_sig).mean(axis=1)
+            if int((slot_diffs >= 16.0).sum()) >= 4:
                 need_scan = True
         if not need_scan:
             return
@@ -421,20 +422,30 @@ class WarungBot:
             self._last_unparsed_sig = ""
             return False
 
-        # Auto-detect shuffled shelves once per match (~0.5s first time, ~1ms cached thereafter)
+        # Auto-detect shuffled shelves once per match (~0.8s first time, cached thereafter)
         self._ensure_laris_shelf_map(client_img, ocr)
 
         card_crop = crop_laris_order_card(client_img, self.laris_cfg)
+        # If no dark-navy pending text pixels remain inside the card's inner text core
+        # after erasing green '1/1 ✓' rows, the order is already 100% done!
+        import numpy as np
+        carr = np.asarray(card_crop, dtype=np.int16)
+        core = carr[4:max(5, carr.shape[0] - 12), 4:max(5, carr.shape[1] - 16)]
+        dark_px = int(((core[:, :, 0] < 145) & (core[:, :, 1] < 145) & (core[:, :, 2] < 165)).sum())
+        if dark_px < 35:
+            self._last_unparsed_sig = ""
+            return False
+
         ocr_res = ocr.recognize_image(
             card_crop,
-            scale=2.0,
+            scale=2.2,
             deskew_deg=0.0,
             high_contrast=False,
         )
         orders = self.laris_parser.parse(ocr_res)
         pending = [o for o in orders if o.remaining > 0]
 
-        # Fast fallback: speech bubble next to customer portrait (e.g. "Soda 3, es krim 1.")
+        # Fast fallback: speech bubble next to customer portrait (ONLY if dark pending rows exist on card)
         if not pending or self.laris_parser.has_unmatched_pending_counter(ocr_res, orders):
             sb_cfg = self.laris_cfg.get(
                 "speech_bubble",

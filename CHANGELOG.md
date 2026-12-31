@@ -4,6 +4,13 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.2.2] - 2026-12-31
+
+### Fixed
+- Erase completed green `1/1 ✓` rows on the Mode Laris white `PESANAN` card before OCR (`crop_laris_order_card`), eliminating repeated clicks on already-completed items and preventing green checkmark icons from interfering with pending rows like `Gula 1/4`.
+- Skip speech-bubble fallback when no dark-navy pending pixels remain inside the Mode Laris card core (all rows already completed).
+- Fix false Mode Laris shelf re-scans during single-card click animations by requiring at least 4 of 20 slots to change simultaneously before re-scanning.
+
 ## [0.2.1] - 2026-12-31
 
 ### Changed

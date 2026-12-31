@@ -54,7 +54,7 @@ class _QueueWriter(io.TextIOBase):
 class WarungBotGUI:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("Warung Life Bot v0.2.1")
+        self.root.title("Warung Life Bot v0.2.2")
         self.root.geometry("360x505")
         self.root.minsize(330, 460)
         self.root.configure(bg=BG_DARK)

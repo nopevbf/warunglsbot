@@ -173,7 +173,20 @@ def crop_laris_order_card(client_img: Image.Image, laris_cfg: Dict[str, Any]) ->
     raw_crop = client_img.crop((x1, y1, x2, int(final_y2 * h)))
     cw, ch = raw_crop.size
     if cw >= 60:
-        return raw_crop.crop((int(cw * 0.17), 0, cw, ch))
+        raw_crop = raw_crop.crop((int(cw * 0.17), 0, cw, ch))
+
+    # Erase completed green rows (e.g. 'Biskuit 1/1 ✓') so OCR ONLY sees pending dark-navy rows!
+    # Measured separation: green done text has (g - r) ~ 34..71, pending navy text has (g - r) ~ 6..10.
+    carr = np.asarray(raw_crop, dtype=np.int16).copy()
+    if carr.size > 0:
+        cr, cg, cb = carr[:, :, 0], carr[:, :, 1], carr[:, :, 2]
+        green_px = ((cg - cr) >= 16) & (cg >= 75)
+        # Wipe individual green pixels + any horizontal scanline belonging to a completed green row
+        green_rows = green_px.sum(axis=1) >= 8
+        carr[green_px] = [245, 247, 250]
+        if green_rows.any():
+            carr[green_rows, :, :] = [245, 247, 250]
+        return Image.fromarray(carr.astype(np.uint8), mode="RGB")
     return raw_crop
 
 
@@ -192,7 +205,7 @@ LARIS_PANELS: List[Tuple[str, Tuple[float, float], List[Tuple[float, float, floa
 
 
 def compute_laris_shelf_signature(client_img: Image.Image) -> np.ndarray:
-    """Fast (~1ms) visual fingerprint of the 20 Mode Laris shelf slots to detect shuffles."""
+    """Fast visual fingerprint of the 20 Mode Laris shelf slots (shape 20x48) to detect shuffles."""
     w, h = client_img.size
     samples: List[np.ndarray] = []
     for _, _, cols in LARIS_PANELS:
@@ -205,7 +218,7 @@ def compute_laris_shelf_signature(client_img: Image.Image) -> np.ndarray:
                 iy2 = int((ry1 + (ry2 - ry1) * 0.62) * h)
                 thumb = client_img.crop((ix1, iy1, ix2, iy2)).resize((4, 4), Image.Resampling.BILINEAR)
                 samples.append(np.asarray(thumb, dtype=np.float32).reshape(-1))
-    return np.concatenate(samples)
+    return np.stack(samples, axis=0)
 
 
 def scan_laris_shelves(
