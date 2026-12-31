@@ -54,9 +54,9 @@ class _QueueWriter(io.TextIOBase):
 class WarungBotGUI:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("Warung Life Bot v0.2.3")
-        self.root.geometry("360x505")
-        self.root.minsize(330, 460)
+        self.root.title("Warung Life Bot v0.3.0")
+        self.root.geometry("360x530")
+        self.root.minsize(330, 480)
         self.root.configure(bg=BG_DARK)
         self.root.attributes("-topmost", True)
 
@@ -69,8 +69,13 @@ class WarungBotGUI:
         self._mode_labels = {
             "Mode Warung (Default)": "warung",
             "Mode Laris (Cepat)": "laris",
+            "Mode Mini Game": "minigame",
+        }
+        self._minigame_labels = {
+            "Nasi Kotak": "nasi_kotak",
         }
         self.var_mode_label = tk.StringVar(value="Mode Warung (Default)")
+        self.var_minigame_label = tk.StringVar(value="Nasi Kotak")
         self.var_restock = tk.BooleanVar(value=True)
         self.var_popups = tk.BooleanVar(value=True)
         self.var_autofocus = tk.BooleanVar(value=True)
@@ -124,21 +129,25 @@ class WarungBotGUI:
         )
         self.btn_toggle.pack(fill=tk.X)
 
-        # Mode selector card (dropdown: Mode Warung vs Mode Laris)
+        # Mode selector card (dropdown: Mode Warung vs Mode Laris vs Mode Mini Game)
         mode_card = tk.Frame(self.root, bg=BG_CARD, padx=12, pady=8)
         mode_card.pack(fill=tk.X, padx=14, pady=(6, 0))
 
+        row_mode = tk.Frame(mode_card, bg=BG_CARD)
+        row_mode.pack(fill=tk.X)
+
         tk.Label(
-            mode_card,
+            row_mode,
             text="MODE BOT",
             bg=BG_CARD,
             fg=FG_MUTED,
             font=("Segoe UI", 8, "bold"),
+            width=10,
             anchor="w",
-        ).pack(side=tk.LEFT, padx=(0, 10))
+        ).pack(side=tk.LEFT, padx=(0, 8))
 
         self.cmb_mode = ttk.Combobox(
-            mode_card,
+            row_mode,
             textvariable=self.var_mode_label,
             values=list(self._mode_labels.keys()),
             state="readonly",
@@ -146,6 +155,31 @@ class WarungBotGUI:
         )
         self.cmb_mode.pack(side=tk.RIGHT, fill=tk.X, expand=True)
         self.cmb_mode.bind("<<ComboboxSelected>>", lambda _e: self._on_mode_change())
+
+        # Second dropdown (only shown when 'Mode Mini Game' is selected)
+        self.row_minigame = tk.Frame(mode_card, bg=BG_CARD)
+        tk.Label(
+            self.row_minigame,
+            text="MINI GAME",
+            bg=BG_CARD,
+            fg="#38BDF8",
+            font=("Segoe UI", 8, "bold"),
+            width=10,
+            anchor="w",
+        ).pack(side=tk.LEFT, padx=(0, 8))
+
+        self.cmb_minigame = ttk.Combobox(
+            self.row_minigame,
+            textvariable=self.var_minigame_label,
+            values=list(self._minigame_labels.keys()),
+            state="readonly",
+            font=("Segoe UI", 9, "bold"),
+        )
+        self.cmb_minigame.pack(side=tk.RIGHT, fill=tk.X, expand=True)
+        self.cmb_minigame.bind(
+            "<<ComboboxSelected>>",
+            lambda _e: self._append_log(f"Mini Game dipilih: {self.var_minigame_label.get()}."),
+        )
 
         # Options card
         opts = tk.Frame(self.root, bg=BG_CARD, padx=12, pady=8)
@@ -220,23 +254,35 @@ class WarungBotGUI:
     def _current_mode(self) -> str:
         return self._mode_labels.get(self.var_mode_label.get(), "warung")
 
+    def _current_minigame(self) -> str:
+        return self._minigame_labels.get(self.var_minigame_label.get(), "nasi_kotak")
+
     def _on_mode_change(self) -> None:
         if self._running:
             return
-        is_laris = self._current_mode() == "laris"
-        warung_state = tk.DISABLED if is_laris else tk.NORMAL
+        mode = self._current_mode()
+        if mode == "minigame":
+            self.row_minigame.pack(fill=tk.X, pady=(6, 0))
+        else:
+            self.row_minigame.pack_forget()
+
+        warung_state = tk.NORMAL if mode == "warung" else tk.DISABLED
         self.chk_restock.configure(state=warung_state)
         self.chk_popups.configure(state=warung_state)
-        if is_laris:
+        if mode == "laris":
             self._append_log("Mode dipilih: MODE LARIS (klik cepat + auto-scan etalase acak).")
+        elif mode == "minigame":
+            self._append_log(f"Mode dipilih: MODE MINI GAME ({self.var_minigame_label.get()}).")
         else:
             self._append_log("Mode dipilih: MODE WARUNG (default).")
 
     def _set_options_state(self, state: str) -> None:
-        self.cmb_mode.configure(state="disabled" if state == tk.DISABLED else "readonly")
+        cmb_state = "disabled" if state == tk.DISABLED else "readonly"
+        self.cmb_mode.configure(state=cmb_state)
+        self.cmb_minigame.configure(state=cmb_state)
         for w in (self.chk_autofocus, self.chk_dryrun):
             w.configure(state=state)
-        if state == tk.NORMAL and self._current_mode() == "laris":
+        if state == tk.NORMAL and self._current_mode() != "warung":
             self.chk_restock.configure(state=tk.DISABLED)
             self.chk_popups.configure(state=tk.DISABLED)
         else:
@@ -291,7 +337,13 @@ class WarungBotGUI:
             activebackground=ACCENT_RED_HOVER,
         )
         selected_mode = self._current_mode()
-        mode_tag = "MODE LARIS (CEPAT)" if selected_mode == "laris" else "MODE WARUNG"
+        selected_minigame = self._current_minigame()
+        if selected_mode == "laris":
+            mode_tag = "MODE LARIS (CEPAT)"
+        elif selected_mode == "minigame":
+            mode_tag = f"MODE MINI GAME - {self.var_minigame_label.get().upper()}"
+        else:
+            mode_tag = "MODE WARUNG"
         self.lbl_status.configure(text="● STARTING", bg="#1D4ED8", fg="#DBEAFE")
         self._append_log(f"Menyalakan bot [{mode_tag}] & Windows OCR...")
 
@@ -303,6 +355,7 @@ class WarungBotGUI:
             enable_popups=bool(self.var_popups.get()),
             auto_focus=bool(self.var_autofocus.get()),
             mode=selected_mode,
+            minigame=selected_minigame,
             stop_event=self._stop_event,
             log_cb=self._log_queue.put,
             status_cb=lambda st, cnt: self._status_queue.put((st, cnt)),

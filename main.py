@@ -45,9 +45,15 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--mode",
-        choices=["warung", "laris"],
+        choices=["warung", "laris", "minigame"],
         default="warung",
-        help="Pilih mode: 'warung' (default) atau 'laris' (klik cepat).",
+        help="Pilih mode: 'warung' (default), 'laris' (klik cepat), atau 'minigame'.",
+    )
+    parser.add_argument(
+        "--minigame",
+        choices=["nasi_kotak"],
+        default="nasi_kotak",
+        help="Pilih mini game saat --mode minigame (default: nasi_kotak).",
     )
     return parser.parse_args()
 
@@ -61,6 +67,7 @@ def main() -> None:
         enable_restock=not args.no_restock,
         auto_focus=args.auto_focus,
         mode=args.mode,
+        minigame=args.minigame,
     )
     bot.run(once=args.once)
 

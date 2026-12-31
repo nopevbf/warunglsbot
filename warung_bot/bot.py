@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from PIL import ImageDraw
 
+from .minigames import create_minigame_handler
 from .ocr_worker import WinRTOcrWorker
 from .order_parser import (
     OrderItem,
@@ -46,13 +47,16 @@ class WarungBot:
         enable_popups: bool = True,
         auto_focus: bool = False,
         mode: str = "warung",
+        minigame: str = "nasi_kotak",
         stop_event: Optional[threading.Event] = None,
         log_cb: Optional[Callable[[str], None]] = None,
         status_cb: Optional[Callable[[str, int], None]] = None,
     ) -> None:
         self.config_path = config_path
         self.cfg: Dict[str, Any] = json.loads(config_path.read_text(encoding="utf-8"))
-        self.mode = mode if mode in ("warung", "laris") else "warung"
+        self.mode = mode if mode in ("warung", "laris", "minigame") else "warung"
+        self.minigame_id = minigame
+        self.minigame_handler = create_minigame_handler(minigame, self.cfg)
         self.dry_run = dry_run
         self.debug = debug
         self.auto_focus = auto_focus
@@ -178,6 +182,18 @@ class WarungBot:
 
         if self.mode == "laris":
             return self._process_laris_frame(win, client_img, ocr)
+
+        if self.mode == "minigame":
+            acted = self.minigame_handler.process_frame(
+                win,
+                client_img,
+                ocr,
+                dry_run=self.dry_run,
+                log_cb=self._log,
+            )
+            if acted and not self.dry_run:
+                self.orders_served += 1
+            return acted
 
         # Prioritas 1: tutup popup pilihan (misal mini-game tip -> klik "Nanti saja")
         if self.popups.handle_if_present(client_img, win, ocr, dry_run=self.dry_run):
@@ -503,13 +519,15 @@ class WarungBot:
         stop_vk = int(hotkeys.get("stop_vk", 120))  # F9
         pause_lbl = hotkeys.get("pause_label", "F8")
         stop_lbl = hotkeys.get("stop_label", "F9")
-        interval = (
-            float(self.laris_cfg.get("loop_interval_sec", 0.05))
-            if self.mode == "laris"
-            else float(self.cfg.get("loop_interval_sec", 0.45))
-        )
-
-        mode_label = "MODE LARIS (TURBO)" if self.mode == "laris" else "MODE WARUNG (DEFAULT)"
+        if self.mode == "laris":
+            interval = float(self.laris_cfg.get("loop_interval_sec", 0.05))
+            mode_label = "MODE LARIS (TURBO)"
+        elif self.mode == "minigame":
+            interval = float(self.minigame_handler.loop_interval_sec)
+            mode_label = f"MODE MINI GAME ({self.minigame_id})"
+        else:
+            interval = float(self.cfg.get("loop_interval_sec", 0.45))
+            mode_label = "MODE WARUNG (DEFAULT)"
         print("=" * 60)
         print("  Warung Life Simulator Auto-Bot")
         print(f"  Mode Game  : {mode_label}")

@@ -1,0 +1,209 @@
+"""Mini-game automation handlers for Warung Life Simulator (e.g. Nasi Kotak)."""
+
+from __future__ import annotations
+
+import re
+import time
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import numpy as np
+from PIL import Image
+from rapidfuzz import fuzz
+
+from .ocr_worker import WinRTOcrWorker
+from .win32_io import WindowRect, click_norm
+
+QTY_RE = re.compile(r"^\s*([0-9Il|])\s*[x×]\b", re.IGNORECASE)
+
+
+class NasiKotakHandler:
+    """Automates the 'Siapkan Nasi Kotak Jumat Berkah' mini-game.
+
+    Reads the target item on the left receipt slip (e.g. '1x TELUR'), scans the 4 shuffled
+    right-side option buttons in a single OCR call, and clicks the matching button immediately.
+    """
+
+    DEFAULT_LEFT_RECEIPT = {"x1": 0.160, "y1": 0.460, "x2": 0.385, "y2": 0.635}
+    DEFAULT_LEFT_VISIBLE = {"x1": 0.160, "y1": 0.360, "x2": 0.382, "y2": 0.740}
+    DEFAULT_RIGHT_TEXT = {"x1": 0.655, "y1": 0.240, "x2": 0.945, "y2": 0.880}
+    DEFAULT_ROW_CENTERS = [0.312, 0.477, 0.643, 0.808]
+
+    def __init__(self, cfg: Dict[str, Any]) -> None:
+        mg_cfg = cfg.get("minigames", {}).get("nasi_kotak", {})
+        self.left_target_reg = mg_cfg.get("left_target", self.DEFAULT_LEFT_RECEIPT)
+        self.left_vis_reg = mg_cfg.get("left_visible", self.DEFAULT_LEFT_VISIBLE)
+        self.right_text_reg = mg_cfg.get("right_text", self.DEFAULT_RIGHT_TEXT)
+        self.row_centers: List[float] = list(mg_cfg.get("row_centers", self.DEFAULT_ROW_CENTERS))
+        self.click_x = float(mg_cfg.get("click_x", 0.760))
+        self.loop_interval_sec = float(mg_cfg.get("loop_interval_sec", 0.06))
+        self.click_delay_sec = float(mg_cfg.get("click_delay_sec", 0.04))
+        self.post_click_cooldown_sec = float(mg_cfg.get("post_click_cooldown_sec", 0.18))
+        self._last_unmatched_sig = ""
+
+    @staticmethod
+    def _crop(img: Image.Image, reg: Dict[str, float]) -> Image.Image:
+        w, h = img.size
+        return img.crop(
+            (
+                int(reg["x1"] * w),
+                int(reg["y1"] * h),
+                int(reg["x2"] * w),
+                int(reg["y2"] * h),
+            )
+        )
+
+    @staticmethod
+    def _white_ratio(crop: Image.Image) -> float:
+        arr = np.asarray(crop, dtype=np.int16)
+        if arr.size == 0:
+            return 0.0
+        r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+        return float(((r >= 225) & (g >= 225) & (b >= 225)).mean())
+
+    def is_visible(self, client_img: Image.Image) -> bool:
+        """Fast check that both the left white receipt and right 4 option cards are on screen."""
+        left_r = self._white_ratio(self._crop(client_img, self.left_vis_reg))
+        right_r = self._white_ratio(self._crop(client_img, self.right_text_reg))
+        return left_r >= 0.55 and right_r >= 0.45
+
+    def read_target(self, client_img: Image.Image, ocr: WinRTOcrWorker) -> Tuple[int, str]:
+        """Return (quantity, target_label) from the left receipt (e.g. (1, 'TELUR'))."""
+        crop = self._crop(client_img, self.left_target_reg)
+        res = ocr.recognize_image(crop, scale=1.6, deskew_deg=0.0, high_contrast=False)
+        lines = [str(ln.get("text", "")).strip() for ln in res.get("lines", []) if str(ln.get("text", "")).strip()]
+        if not lines:
+            raw = (res.get("text") or "").strip()
+            lines = [raw] if raw else []
+
+        qty = 1
+        name_parts: List[str] = []
+        for ln in lines:
+            up = ln.upper()
+            if "NASI KOTAK" in up or "JUMAT" in up or "BERKAH" in up:
+                continue
+            m = QTY_RE.match(ln)
+            if m:
+                try:
+                    raw_d = m.group(1)
+                    q = 1 if raw_d in ("I", "l", "|") else int(raw_d)
+                    if 1 <= q <= 9:
+                        qty = q
+                except ValueError:
+                    pass
+                rest = ln[m.end() :].strip()
+                if rest:
+                    name_parts.append(rest)
+            else:
+                # Ignore stray pure-punctuation / dash lines
+                cleaned = re.sub(r"[^A-Za-z0-9 ]+", "", ln).strip()
+                if cleaned:
+                    name_parts.append(cleaned)
+
+        target = " ".join(name_parts).strip()
+        return qty, target
+
+    def read_options(
+        self,
+        client_img: Image.Image,
+        ocr: WinRTOcrWorker,
+    ) -> List[Tuple[int, str, Tuple[float, float]]]:
+        """Read all 4 shuffled right-side option buttons in a single OCR pass."""
+        w, h = client_img.size
+        reg = self.right_text_reg
+        x1_px, y1_px = int(reg["x1"] * w), int(reg["y1"] * h)
+        crop = self._crop(client_img, reg)
+        scale = 1.6
+        res = ocr.recognize_image(crop, scale=scale, deskew_deg=0.0, high_contrast=False)
+
+        row_words: Dict[int, List[Tuple[float, str]]] = {}
+        for line in res.get("lines", []):
+            for wd in line.get("words", []):
+                txt = str(wd.get("text", "")).strip()
+                if not txt:
+                    continue
+                xc_norm = (x1_px + (float(wd["x"]) + float(wd["w"]) * 0.5) / scale) / w
+                yc_norm = (y1_px + (float(wd["y"]) + float(wd["h"]) * 0.5) / scale) / h
+                row_idx = min(
+                    range(len(self.row_centers)),
+                    key=lambda ri: abs(yc_norm - self.row_centers[ri]),
+                )
+                row_words.setdefault(row_idx, []).append((xc_norm, txt))
+
+        options: List[Tuple[int, str, Tuple[float, float]]] = []
+        for row_idx in sorted(row_words.keys()):
+            wlist = row_words[row_idx]
+            wlist.sort(key=lambda item: item[0])
+            label = " ".join(t for _, t in wlist).strip()
+            if label:
+                options.append((row_idx, label, (self.click_x, self.row_centers[row_idx])))
+        return options
+
+    @staticmethod
+    def match_option(
+        target: str,
+        options: List[Tuple[int, str, Tuple[float, float]]],
+        min_score: float = 70.0,
+    ) -> Optional[Tuple[int, str, Tuple[float, float], float]]:
+        """Find the best matching right-side button for the left target label."""
+        if not target or not options:
+            return None
+        t_norm = re.sub(r"\s+", " ", target).strip().lower()
+        best: Optional[Tuple[int, str, Tuple[float, float], float]] = None
+        for row_idx, label, pos in options:
+            l_norm = re.sub(r"\s+", " ", label).strip().lower()
+            if t_norm == l_norm:
+                return (row_idx, label, pos, 100.0)
+            score = max(float(fuzz.ratio(t_norm, l_norm)), float(fuzz.WRatio(t_norm, l_norm)))
+            if best is None or score > best[3]:
+                best = (row_idx, label, pos, score)
+        if best and best[3] >= min_score:
+            return best
+        return None
+
+    def process_frame(
+        self,
+        win: WindowRect,
+        client_img: Image.Image,
+        ocr: WinRTOcrWorker,
+        dry_run: bool = False,
+        log_cb: Optional[Callable[[str], None]] = None,
+    ) -> bool:
+        log = log_cb or print
+        if not self.is_visible(client_img):
+            self._last_unmatched_sig = ""
+            return False
+
+        qty, target = self.read_target(client_img, ocr)
+        if not target:
+            return False
+
+        options = self.read_options(client_img, ocr)
+        matched = self.match_option(target, options)
+        if not matched:
+            sig = f"{target}|{[o[1] for o in options]}"
+            if sig != self._last_unmatched_sig:
+                log(f"[NASI KOTAK] Target '{target}' belum cocok dengan opsi {[o[1] for o in options]}")
+                self._last_unmatched_sig = sig
+            return False
+
+        self._last_unmatched_sig = ""
+        row_idx, label, pos, score = matched
+        sx, sy = win.norm_to_screen(*pos)
+        if dry_run:
+            log(f"[NASI KOTAK] [DRY-RUN] Target '{qty}x {target}' -> Baris #{row_idx + 1} '{label}' ({score:.0f}%) di ({sx}, {sy})")
+            return True
+
+        log(f"[NASI KOTAK] {qty}x {target} -> Klik '{label}' (Baris #{row_idx + 1}) di ({sx}, {sy})")
+        click_norm(win, pos[0], pos[1], clicks=qty, delay_sec=self.click_delay_sec)
+        time.sleep(self.post_click_cooldown_sec)
+        return True
+
+
+MINIGAME_REGISTRY = {
+    "nasi_kotak": NasiKotakHandler,
+}
+
+
+def create_minigame_handler(minigame_id: str, cfg: Dict[str, Any]) -> NasiKotakHandler:
+    cls = MINIGAME_REGISTRY.get(minigame_id, NasiKotakHandler)
+    return cls(cfg)

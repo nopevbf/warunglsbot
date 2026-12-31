@@ -451,5 +451,17 @@
         "aliases": ["soda", "soda kaleng", "minuman soda", "minuman soda kaleng"]
       }
     }
+  },
+  "minigames": {
+    "nasi_kotak": {
+      "loop_interval_sec": 0.06,
+      "click_delay_sec": 0.04,
+      "post_click_cooldown_sec": 0.18,
+      "click_x": 0.760,
+      "row_centers": [0.312, 0.477, 0.643, 0.808],
+      "left_visible": { "x1": 0.160, "y1": 0.360, "x2": 0.382, "y2": 0.740 },
+      "left_target": { "x1": 0.160, "y1": 0.460, "x2": 0.385, "y2": 0.635 },
+      "right_text": { "x1": 0.655, "y1": 0.240, "x2": 0.945, "y2": 0.880 }
+    }
   }
 }

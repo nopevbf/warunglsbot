@@ -4,6 +4,12 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.3.0] - 2026-12-31
+
+### Added
+- Add **Mode Mini Game** (`--mode minigame`) in the GUI dropdown (`gui.py`) and CLI (`main.py`), with a conditional second dropdown (**MINI GAME**) that appears only when Mode Mini Game is selected.
+- Add the first mini-game handler **`Nasi Kotak`** (`warung_bot/minigames.py`, `NasiKotakHandler`) for **Siapkan Nasi Kotak Jumat Berkah**: reads the changing target item + quantity on the left white receipt (e.g., `1x TELUR`), reads all 4 shuffled right-side option buttons (`SAYUR`, `MI GORENG`, `TELUR`, `NASI`) in a single OCR pass, and clicks the matching button automatically.
+
 ## [0.2.3] - 2026-12-31
 
 ### Fixed
