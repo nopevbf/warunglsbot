@@ -1,0 +1,91 @@
+# Warung Life Simulator Auto-Bot (`warunglsbot`)
+
+**Version:** `0.1.0` | **Repository:** https://github.com/nopevbf/warunglsbot
+
+Bot otomasi desktop Windows untuk **Warung Life Simulator** di **Google Play Games PC (`crosvm`)** menggunakan OCR bawaan Windows 11 (`Windows.Media.Ocr`), `RapidFuzz`, `Pillow`, `NumPy`, dan Win32 `SendInput`.
+
+## Fitur Utama
+
+- **GUI Mini ON/OFF (`gui.py`)**: Jendela kontrol ringkas *always-on-top* dengan tombol ON/OFF, penghitung pesanan, log aktivitas real-time, serta toggle untuk Auto-Restok, Popup, Dry-Run, dan Auto-Focus.
+- **Auto Layani Pesanan (1–8+ Item)**:
+  - Mendeteksi sticky note kuning `PESANAN` secara dinamis ke bawah (mendukung pesanan pendek maupun panjang 4–8+ item seperti 7 macam).
+  - Mendukung nama barang 2 baris (mis. `Makanan kucing`, `Granita Teh Tarik`) dan fallback baca dialog pembeli untuk **Konter Pulsa** (`Top-up DANA 50 ribu`, `2 GB`, `5 GB`, `10 GB`).
+  - Jeda terukur (`0.5 detik`) antar klik pesanan agar stabil di emulator.
+- **Auto-Restok via HP (`neobank`) — Prioritas Stok `< 6`**:
+  - Membaca badge stok aktual etalase (dengan masker lingkaran dalam agar tepi putih badge tidak salah terbaca `0`) dan mengecualikan etalase **Konter Pulsa** (stok tak terbatas).
+  - Jika stok barang pesanan `< 6`, bot mengutamakan restok **terlebih dahulu** sebelum melayani pesanan.
+  - Alur lengkap dengan delay santai antar transisi: `STOK` → `Belanja lewat HP` → `+5` → `Checkout` → `Lanjut: Pilih Kurir` → `Reguler` (atau lanjut langsung bila `Instan` sudah terpilih) → `Bayar` → `neobank` → `Ya, bayar` → `TUTUP HP`.
+- **Auto-Handler Popup Pilihan**:
+  - `MINTA NGUTANG` (3 tombol) → otomatis deteksi dinamis & klik **`CICIL 0%`**.
+  - `MINTA NGUTANG` (2 tombol) → klik **`Kasih utang`**.
+  - Popup mini-game / tip → klik **`Nanti saja`**.
+- **Lock Viewport 16:9 Google Play Games**: Otomatis memotong title bar hitam Google Play Games (`crosvm`) dan memakai koordinat ternormalisasi (`0.0–1.0`) sehingga aman saat jendela game digeser.
+- **Kontrol Aman**: Hotkey **F8** untuk Pause/Resume dan **F9** / **Ctrl+C** untuk Stop.
+
+## Prasyarat
+
+- Windows 11 (dengan Windows OCR `en-US` bawaan)
+- Python 3.11+ (`pillow`, `numpy`, `rapidfuzz`)
+- Google Play Games PC menjalankan **Warung Life Simulator**
+
+## Cara Pakai
+
+### 1. Mode GUI (Disarankan)
+Klik dua kali **`run_gui.bat`** atau jalankan lewat PowerShell:
+```powershell
+.\run_gui.ps1
+```
+
+### 2. Mode CLI (PowerShell)
+```powershell
+# Tes tanpa klik (Dry-Run + Debug)
+.\run.ps1 -DryRun -DebugMode
+
+# Jalankan mode Live Auto-Click
+.\run.ps1
+
+# Jalankan tanpa auto-restok
+.\run.ps1 -NoRestock
+```
+
+## Kalibrasi & Pengujian
+
+```powershell
+# Jalankan self-test otomatis (OCR, parser, popup, restok, badge)
+python test_self.py
+
+# Cek visual seluruh titik klik (tersimpan di debug\calibration_preview.png)
+python calibrate.py --preview
+
+# Kalibrasi ulang tombol di dalam menu STOK / HP
+python calibrate.py --restock
+
+# Tambah item baru saat level warung naik (dapur | minuman_camilan | konter_pulsa)
+python calibrate.py --add-item "Nama Item" --category dapur
+```
+
+## Struktur Proyek
+
+```text
+warunglife/
+├── gui.py                 # Floating ON/OFF GUI (Tkinter)
+├── main.py                # CLI entry point
+├── calibrate.py           # Utilitas kalibrasi koordinat & preview
+├── test_self.py           # Suite pengujian otomatis
+├── config.json            # Koordinat 16:9, daftar item, popup, dan delay restok
+├── VERSION                # Versi SemVer 2.0.0 aktif
+├── CHANGELOG.md           # Catatan perubahan rilis
+├── run_gui.bat / .ps1     # Launcher GUI
+├── run.bat / .ps1         # Launcher CLI
+└── warung_bot/
+    ├── bot.py             # Loop utama & prioritas restok/pesanan
+    ├── ocr_worker.py      # Worker persisten Windows.Media.Ocr
+    ├── order_parser.py    # Deteksi & parsing sticky note dinamis + dialog fallback
+    ├── popups.py          # Detektor popup (CICIL 0%, Kasih utang, Nanti saja)
+    ├── restock.py         # Pembaca badge stok & alur restok HP neobank
+    └── win32_io.py        # Lock jendela crosvm, viewport 16:9, & Win32 SendInput
+```
+
+## Versi & Changelog
+
+Proyek ini mengikuti [Semantic Versioning 2.0.0](https://semver.org/). Lihat [CHANGELOG.md](CHANGELOG.md) untuk riwayat perubahan lengkap.

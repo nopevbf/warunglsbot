@@ -1,0 +1,268 @@
+"""Win32 window detection, Google Play Games viewport alignment, SendInput clicks, and hotkeys."""
+
+from __future__ import annotations
+
+import ctypes
+import ctypes.wintypes as wt
+import time
+from dataclasses import dataclass
+from typing import Optional, Tuple
+
+import numpy as np
+from PIL import Image, ImageGrab
+
+user32 = ctypes.windll.user32
+
+# Enable per-monitor DPI awareness so coordinates match physical pixels
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)
+except Exception:
+    try:
+        user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+SW_RESTORE = 9
+INPUT_MOUSE = 0
+MOUSEEVENTF_MOVE = 0x0001
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_VIRTUALDESK = 0x4000
+MOUSEEVENTF_ABSOLUTE = 0x8000
+
+SM_XVIRTUALSCREEN = 76
+SM_YVIRTUALSCREEN = 77
+SM_CXVIRTUALSCREEN = 78
+SM_CYVIRTUALSCREEN = 79
+
+
+class _MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", wt.LONG),
+        ("dy", wt.LONG),
+        ("mouseData", wt.DWORD),
+        ("dwFlags", wt.DWORD),
+        ("time", wt.DWORD),
+        ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong)),
+    ]
+
+
+class _INPUT_UNION(ctypes.Union):
+    _fields_ = [("mi", _MOUSEINPUT)]
+
+
+class _INPUT(ctypes.Structure):
+    _fields_ = [("type", wt.DWORD), ("union", _INPUT_UNION)]
+
+
+@dataclass
+class WindowRect:
+    hwnd: int
+    title: str
+    left: int
+    top: int
+    width: int
+    height: int
+
+    @property
+    def right(self) -> int:
+        return self.left + self.width
+
+    @property
+    def bottom(self) -> int:
+        return self.top + self.height
+
+    def norm_to_screen(self, rx: float, ry: float) -> Tuple[int, int]:
+        x = int(round(self.left + rx * self.width))
+        y = int(round(self.top + ry * self.height))
+        return x, y
+
+    def screen_to_norm(self, x: int, y: int) -> Tuple[float, float]:
+        rx = (x - self.left) / max(1, self.width)
+        ry = (y - self.top) / max(1, self.height)
+        return round(rx, 4), round(ry, 4)
+
+
+def find_game_window(title_contains: str) -> Optional[WindowRect]:
+    """Find the first visible top-level window whose title contains `title_contains`."""
+    matches: list[Tuple[int, str]] = []
+    needle = title_contains.lower()
+
+    @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+    def enum_cb(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buf, length + 1)
+        title = buf.value
+        if needle in title.lower():
+            matches.append((hwnd, title))
+        return True
+
+    user32.EnumWindows(enum_cb, 0)
+    if not matches:
+        return None
+
+    hwnd, title = matches[0]
+    crect = wt.RECT()
+    if not user32.GetClientRect(hwnd, ctypes.byref(crect)):
+        return None
+    pt = wt.POINT(0, 0)
+    user32.ClientToScreen(hwnd, ctypes.byref(pt))
+    return WindowRect(
+        hwnd=hwnd,
+        title=title,
+        left=pt.x,
+        top=pt.y,
+        width=crect.right - crect.left,
+        height=crect.bottom - crect.top,
+    )
+
+
+def compute_game_viewport(win: WindowRect, raw_img: Image.Image) -> Tuple[WindowRect, Image.Image]:
+    """Strip Google Play Games' black custom title bar and align to the centered 16:9 game HUD."""
+    arr = np.asarray(raw_img)
+    h, w, _ = arr.shape
+    if w < 100 or h < 100:
+        return win, raw_img
+
+    # Detect pure-black top bar (e.g. Google Play Games 45px title bar inside client area)
+    mid_x = w // 2
+    top_bar = 0
+    max_scan = min(120, h // 5)
+    for y in range(1, max_scan):
+        # Sample 3 horizontal points to avoid hitting the centered window title text
+        p1 = int(arr[y, mid_x].max())
+        p2 = int(arr[y, int(w * 0.75)].max())
+        p3 = int(arr[y, int(w * 0.30)].max())
+        if max(p1, p2, p3) > 20:
+            top_bar = y
+            break
+
+    # Only treat as a title bar if at least 12px of black rows were present
+    if top_bar < 12:
+        top_bar = 0
+
+    inner_h = h - top_bar
+    inner_w = w
+    target_ratio = 16.0 / 9.0
+    cur_ratio = inner_w / max(1, inner_h)
+
+    if cur_ratio > target_ratio + 0.01:
+        hud_w = int(round(inner_h * target_ratio))
+        hud_h = inner_h
+        off_x = (inner_w - hud_w) // 2
+        off_y = top_bar
+    elif cur_ratio < target_ratio - 0.01:
+        hud_w = inner_w
+        hud_h = int(round(inner_w / target_ratio))
+        off_x = 0
+        off_y = top_bar + (inner_h - hud_h) // 2
+    else:
+        hud_w = inner_w
+        hud_h = inner_h
+        off_x = 0
+        off_y = top_bar
+
+    viewport = WindowRect(
+        hwnd=win.hwnd,
+        title=win.title,
+        left=win.left + off_x,
+        top=win.top + off_y,
+        width=hud_w,
+        height=hud_h,
+    )
+    cropped = raw_img.crop((off_x, off_y, off_x + hud_w, off_y + hud_h))
+    return viewport, cropped
+
+
+def focus_window(hwnd: int) -> None:
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, SW_RESTORE)
+        time.sleep(0.2)
+    fg_hwnd = user32.GetForegroundWindow()
+    if fg_hwnd == hwnd:
+        return
+    fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
+    cur_tid = ctypes.windll.kernel32.GetCurrentThreadId()
+    attached = False
+    if fg_tid and fg_tid != cur_tid:
+        attached = bool(user32.AttachThreadInput(fg_tid, cur_tid, True))
+    try:
+        user32.BringWindowToTop(hwnd)
+        user32.ShowWindow(hwnd, SW_RESTORE)
+        user32.SetForegroundWindow(hwnd)
+    finally:
+        if attached:
+            user32.AttachThreadInput(fg_tid, cur_tid, False)
+    time.sleep(0.15)
+
+
+def is_window_foreground(hwnd: int) -> bool:
+    return user32.GetForegroundWindow() == hwnd
+
+
+def grab_client_image(win: WindowRect) -> Image.Image:
+    """Capture the game window's client area as an RGB PIL Image."""
+    bbox = (win.left, win.top, win.right, win.bottom)
+    return ImageGrab.grab(bbox=bbox, all_screens=True).convert("RGB")
+
+
+def grab_game_viewport(win: WindowRect) -> Tuple[WindowRect, Image.Image]:
+    """Capture the window and return (aligned_16_9_viewport, cropped_hud_image)."""
+    raw_img = grab_client_image(win)
+    return compute_game_viewport(win, raw_img)
+
+
+def _send_mouse_input(x: int, y: int, flags: int) -> None:
+    vx = user32.GetSystemMetrics(SM_XVIRTUALSCREEN)
+    vy = user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
+    vw = max(1, user32.GetSystemMetrics(SM_CXVIRTUALSCREEN))
+    vh = max(1, user32.GetSystemMetrics(SM_CYVIRTUALSCREEN))
+    abs_x = int(round((x - vx) * 65535 / max(1, vw - 1)))
+    abs_y = int(round((y - vy) * 65535 / max(1, vh - 1)))
+
+    inp = _INPUT()
+    inp.type = INPUT_MOUSE
+    inp.union.mi = _MOUSEINPUT(
+        dx=abs_x,
+        dy=abs_y,
+        mouseData=0,
+        dwFlags=flags | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+        time=0,
+        dwExtraInfo=None,
+    )
+    user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(_INPUT))
+
+
+def click_screen(x: int, y: int, hold_sec: float = 0.06) -> None:
+    """Move cursor and send a reliable Win32 SendInput click (works with Google Play Games / crosvm)."""
+    xi, yi = int(x), int(y)
+    user32.SetCursorPos(xi, yi)
+    _send_mouse_input(xi, yi, MOUSEEVENTF_MOVE)
+    time.sleep(0.025)
+    _send_mouse_input(xi, yi, MOUSEEVENTF_LEFTDOWN)
+    time.sleep(hold_sec)
+    _send_mouse_input(xi, yi, MOUSEEVENTF_LEFTUP)
+
+
+def click_norm(win: WindowRect, rx: float, ry: float, clicks: int = 1, delay_sec: float = 0.14) -> None:
+    x, y = win.norm_to_screen(rx, ry)
+    for i in range(clicks):
+        click_screen(x, y)
+        if i + 1 < clicks:
+            time.sleep(delay_sec)
+
+
+def get_cursor_pos() -> Tuple[int, int]:
+    pt = wt.POINT()
+    user32.GetCursorPos(ctypes.byref(pt))
+    return pt.x, pt.y
+
+
+def is_key_pressed(vk_code: int) -> bool:
+    """Return True if key with virtual-key code was pressed since last check or is currently down."""
+    return bool(user32.GetAsyncKeyState(vk_code) & 0x8001)

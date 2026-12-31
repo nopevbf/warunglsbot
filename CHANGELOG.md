@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes to **Warung Life Simulator Auto-Bot** are documented in this file.
+
+This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
+
+## [0.1.0] - 2026-12-31
+
+### Added
+- Add modular Windows desktop automation bot (`warung_bot/`) for **Warung Life Simulator** on Google Play Games PC (`crosvm`) using Win32 `SendInput`, Pillow, NumPy, RapidFuzz, and built-in Windows 11 `Windows.Media.Ocr`.
+- Add compact floating ON/OFF desktop GUI (`gui.py`, `run_gui.bat`, `run_gui.ps1`) with live log viewer, order counter, and toggles for Auto-Restok, Popup Handler, Dry-Run, and Auto-Focus.
+- Add Google Play Games (`crosvm`) 16:9 HUD viewport auto-alignment that strips the black title bar so clicks remain accurate when moving or resizing the game window.
+- Add sticky-note `PESANAN` order parser with 2-line wrapped name support, customer dialogue fallback for Konter Pulsa (`Top-up DANA 50 ribu`, `2 GB`, `5 GB`, `10 GB`), dynamic downward expansion for long orders (4–8+ items), and configurable `0.5s` delay between order clicks.
+- Add HP Auto-Restok workflow (`STOK` -> `Belanja lewat HP` -> `+5` -> `Checkout` -> `Lanjut: Pilih Kurir` -> `Reguler` default or keep pre-selected `Instan` -> `Bayar` -> `neobank` -> `Ya, bayar` -> `TUTUP HP`) with relaxed per-step transition delays.
+- Add shelf stock badge OCR with inner circular disc masking to prevent white outer ring false `0` reads, excluding `konter_pulsa` items, and prioritizing restock before serving when ordered item stock is `< 6`.
+- Add shift-proof popup auto-handler prioritizing `CICIL 0%` (dynamic blue-button bounding-box detection), `Kasih utang`, and `Nanti saja`.
+- Add calibration CLI (`calibrate.py`) and automated self-test suite (`test_self.py`).

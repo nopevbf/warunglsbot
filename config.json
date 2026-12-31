@@ -1,0 +1,328 @@
+{
+  "window_title_contains": "Warung Life Simulator",
+  "loop_interval_sec": 0.45,
+  "click_delay_sec": 0.50,
+  "between_items_delay_sec": 0.50,
+  "post_order_cooldown_sec": 0.8,
+  "fuzzy_match_threshold": 74,
+  "ocr_language": "en-US",
+  "hotkeys": {
+    "pause_vk": 119,
+    "stop_vk": 120,
+    "pause_label": "F8",
+    "stop_label": "F9"
+  },
+  "regions": {
+    "order_note": {
+      "x1": 0.422,
+      "y1": 0.155,
+      "x2": 0.588,
+      "y2": 0.375,
+      "max_y2": 0.740,
+      "deskew_deg": -2.0
+    },
+    "order_note_header": {
+      "x1": 0.445,
+      "y1": 0.175,
+      "x2": 0.555,
+      "y2": 0.215
+    },
+    "dialogue_box": {
+      "x1": 0.400,
+      "y1": 0.555,
+      "x2": 0.600,
+      "y2": 0.765
+    }
+  },
+  "ui_buttons": {
+    "keluar_warung": [0.620, 0.890],
+    "promo": [0.677, 0.890],
+    "stok": [0.733, 0.890],
+    "atur_rak": [0.790, 0.890],
+    "upgrade": [0.846, 0.890],
+    "buku_hutang": [0.903, 0.890]
+  },
+  "popups": {
+    "enabled": true,
+    "rules": [
+      {
+        "name": "cicil_0_persen",
+        "left_color": "yellow",
+        "right_color": "blue",
+        "left_button_region": {
+          "x1": 0.415,
+          "y1": 0.637,
+          "x2": 0.588,
+          "y2": 0.724
+        },
+        "right_button_region": {
+          "x1": 0.598,
+          "y1": 0.637,
+          "x2": 0.771,
+          "y2": 0.724
+        },
+        "check_side": "right",
+        "keywords": ["cicil 0%", "cicil 0", "cicil"],
+        "click_pos": [0.685, 0.680]
+      },
+      {
+        "name": "kasih_utang",
+        "left_color": "yellow",
+        "right_color": "yellow",
+        "left_button_region": {
+          "x1": 0.321,
+          "y1": 0.583,
+          "x2": 0.494,
+          "y2": 0.671
+        },
+        "right_button_region": {
+          "x1": 0.505,
+          "y1": 0.583,
+          "x2": 0.678,
+          "y2": 0.671
+        },
+        "check_side": "right",
+        "keywords": ["kasih utang", "utang"],
+        "click_pos": [0.592, 0.627]
+      },
+      {
+        "name": "nanti_saja",
+        "left_color": "slate",
+        "right_color": "yellow",
+        "left_button_region": {
+          "x1": 0.323,
+          "y1": 0.608,
+          "x2": 0.495,
+          "y2": 0.695
+        },
+        "right_button_region": {
+          "x1": 0.506,
+          "y1": 0.608,
+          "x2": 0.680,
+          "y2": 0.695
+        },
+        "check_side": "left",
+        "keywords": ["nanti saja", "nanti", "lewati"],
+        "click_pos": [0.409, 0.652]
+      }
+    ]
+  },
+  "restock": {
+    "enabled": true,
+    "check_every_n_loops": 5,
+    "min_stock_threshold": 5,
+    "restock_below": 6,
+    "cooldown_sec": 25,
+    "badge_offset": [0.030, -0.017],
+    "badge_size": [0.026, 0.038],
+    "step_delay_sec": 1.4,
+    "delays": {
+      "after_stok": 1.4,
+      "after_belanja_hp": 2.0,
+      "after_plus5": 0.55,
+      "after_checkout": 1.5,
+      "after_lanjut_kurir": 1.5,
+      "after_kurir_reguler": 0.9,
+      "after_bayar": 1.5,
+      "after_neobank": 1.5,
+      "after_ya_bayar": 1.8,
+      "after_tutup_hp": 1.3
+    },
+    "buttons": {
+      "stok": [0.733, 0.890],
+      "belanja_lewat_hp": [0.769, 0.781],
+      "tab_stok_bawah_5": [0.715, 0.193],
+      "checkout": [0.876, 0.825],
+      "lanjut_pilih_kurir": [0.793, 0.703],
+      "kurir_reguler": [0.185, 0.550],
+      "bayar": [0.790, 0.703],
+      "neobank": [0.310, 0.560],
+      "ya_bayar_fallback": [0.592, 0.627],
+      "tutup_hp": [0.785, 0.910]
+    },
+    "kurir_instan_region": {
+      "x1": 0.481,
+      "y1": 0.292,
+      "x2": 0.667,
+      "y2": 0.815
+    },
+    "ya_bayar_search_region": {
+      "x1": 0.300,
+      "y1": 0.500,
+      "x2": 0.750,
+      "y2": 0.760
+    },
+    "shop_cards": [
+      {"region": {"x1": 0.087, "y1": 0.242, "x2": 0.290, "y2": 0.482}, "plus5": [0.264, 0.435]},
+      {"region": {"x1": 0.295, "y1": 0.242, "x2": 0.498, "y2": 0.482}, "plus5": [0.471, 0.435]},
+      {"region": {"x1": 0.503, "y1": 0.242, "x2": 0.706, "y2": 0.482}, "plus5": [0.678, 0.435]},
+      {"region": {"x1": 0.711, "y1": 0.242, "x2": 0.914, "y2": 0.482}, "plus5": [0.885, 0.435]},
+      {"region": {"x1": 0.087, "y1": 0.495, "x2": 0.290, "y2": 0.735}, "plus5": [0.264, 0.688]},
+      {"region": {"x1": 0.295, "y1": 0.495, "x2": 0.498, "y2": 0.735}, "plus5": [0.471, 0.688]},
+      {"region": {"x1": 0.503, "y1": 0.495, "x2": 0.706, "y2": 0.735}, "plus5": [0.678, 0.688]},
+      {"region": {"x1": 0.711, "y1": 0.495, "x2": 0.914, "y2": 0.735}, "plus5": [0.885, 0.688]}
+    ]
+  },
+  "items": {
+    "Mie goreng": {
+      "category": "dapur",
+      "pos": [0.118, 0.325],
+      "aliases": ["mie goreng", "mi goreng", "miegoreng"]
+    },
+    "Mie rebus": {
+      "category": "dapur",
+      "pos": [0.197, 0.325],
+      "aliases": ["mie rebus", "mi rebus", "mierebus"]
+    },
+    "Telur": {
+      "category": "dapur",
+      "pos": [0.278, 0.325],
+      "aliases": ["telur", "telor"]
+    },
+    "Beras": {
+      "category": "dapur",
+      "pos": [0.358, 0.325],
+      "aliases": ["beras"]
+    },
+    "Wipol": {
+      "category": "dapur",
+      "pos": [0.118, 0.435],
+      "aliases": ["wipol"]
+    },
+    "Makanan kucing": {
+      "category": "dapur",
+      "pos": [0.197, 0.435],
+      "aliases": ["makanan kucing", "pakan kucing", "kucing"]
+    },
+    "Sunlight": {
+      "category": "dapur",
+      "pos": [0.278, 0.435],
+      "aliases": ["sunlight", "sabun cuci piring"]
+    },
+    "Rinso": {
+      "category": "dapur",
+      "pos": [0.358, 0.435],
+      "aliases": ["rinso", "deterjen"]
+    },
+    "Molto": {
+      "category": "dapur",
+      "pos": [0.118, 0.550],
+      "aliases": ["molto", "pewangi"]
+    },
+    "Sayuran": {
+      "category": "dapur",
+      "pos": [0.197, 0.550],
+      "aliases": ["sayuran", "sayur"]
+    },
+    "Obat": {
+      "category": "dapur",
+      "pos": [0.278, 0.550],
+      "aliases": ["obat"]
+    },
+    "Garam Segitiga Emas": {
+      "category": "dapur",
+      "pos": [0.358, 0.550],
+      "aliases": ["garam segitiga emas", "garam segitiga", "garam"]
+    },
+    "Galon": {
+      "category": "dapur",
+      "pos": [0.118, 0.665],
+      "aliases": ["galon", "air galon"]
+    },
+    "LPG 3 kg": {
+      "category": "dapur",
+      "pos": [0.197, 0.665],
+      "aliases": ["lpg 3 kg", "lpg 3kg", "lpg", "gas lpg", "gas 3 kg", "tabung gas"]
+    },
+    "Gula": {
+      "category": "dapur",
+      "pos": [0.278, 0.665],
+      "aliases": ["gula", "gula pasir"]
+    },
+    "Ciki": {
+      "category": "minuman_camilan",
+      "pos": [0.642, 0.325],
+      "aliases": ["ciki", "chiki", "snack"]
+    },
+    "Permen": {
+      "category": "minuman_camilan",
+      "pos": [0.722, 0.325],
+      "aliases": ["permen"]
+    },
+    "Biskuit": {
+      "category": "minuman_camilan",
+      "pos": [0.802, 0.325],
+      "aliases": ["biskuit", "biscuit"]
+    },
+    "Air mineral": {
+      "category": "minuman_camilan",
+      "pos": [0.882, 0.325],
+      "aliases": ["air mineral", "mineral", "air botol"]
+    },
+    "Kopi sachet": {
+      "category": "minuman_camilan",
+      "pos": [0.642, 0.435],
+      "aliases": ["kopi sachet", "kopi", "kopi saset"]
+    },
+    "Roti": {
+      "category": "minuman_camilan",
+      "pos": [0.722, 0.435],
+      "aliases": ["roti"]
+    },
+    "Jamu": {
+      "category": "minuman_camilan",
+      "pos": [0.802, 0.435],
+      "aliases": ["jamu"]
+    },
+    "Granita Teh Tarik": {
+      "category": "minuman_camilan",
+      "pos": [0.882, 0.435],
+      "aliases": ["granita teh tarik", "teh tarik", "granita teh"]
+    },
+    "Rengginang": {
+      "category": "minuman_camilan",
+      "pos": [0.642, 0.550],
+      "aliases": ["rengginang"]
+    },
+    "Granita Cappucino": {
+      "category": "minuman_camilan",
+      "pos": [0.722, 0.550],
+      "aliases": ["granita cappucino", "granita cappuccino", "cappucino", "cappuccino"]
+    },
+    "Minuman energi": {
+      "category": "minuman_camilan",
+      "pos": [0.802, 0.550],
+      "aliases": ["minuman energi", "energi", "energy drink"]
+    },
+    "Soda": {
+      "category": "minuman_camilan",
+      "pos": [0.882, 0.550],
+      "aliases": ["soda", "minuman soda"]
+    },
+    "Susu kotak": {
+      "category": "minuman_camilan",
+      "pos": [0.642, 0.665],
+      "aliases": ["susu kotak", "susu"]
+    },
+    "Top-up DANA 50 ribu": {
+      "category": "konter_pulsa",
+      "pos": [0.148, 0.875],
+      "aliases": ["top-up dana 50 ribu", "top-up dana", "topup dana", "top up dana", "dana 50 ribu", "dana 50rb", "dana"]
+    },
+    "2 GB": {
+      "category": "konter_pulsa",
+      "pos": [0.206, 0.875],
+      "aliases": ["2 gb", "2gb", "kuota 2 gb", "paket data 2 gb", "paket data 2gb", "paket 2 gb", "pulsa 2 gb", "data 2 gb", "data 2gb"]
+    },
+    "5 GB": {
+      "category": "konter_pulsa",
+      "pos": [0.264, 0.875],
+      "aliases": ["5 gb", "5gb", "kuota 5 gb", "paket data 5 gb", "paket data 5gb", "paket 5 gb", "pulsa 5 gb", "data 5 gb", "data 5gb"]
+    },
+    "10 GB": {
+      "category": "konter_pulsa",
+      "pos": [0.322, 0.875],
+      "aliases": ["10 gb", "10gb", "kuota 10 gb", "paket data 10 gb", "paket data 10gb", "paket 10 gb", "pulsa 10 gb", "data 10 gb", "data 10gb"]
+    }
+  }
+}
