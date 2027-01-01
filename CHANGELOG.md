@@ -4,6 +4,12 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.6.3] - 2027-01-01
+
+### Fixed
+- Fix off-center shelf clicks, misread stock badges (e.g., `Telur` stock `11` misread as `5`), false red-badge alerts (`Sayuran`, `Ciki`, `Biskuit`, `Roti`, `Soda`), and missed `STOK` clicks when Google Play Games' collapsible left sidebar (`~81px`) is open: `compute_game_viewport()` in `warung_bot/win32_io.py` now strips dark neutral bars on the top, left, and right edges instead of assuming excess width is centered symmetrically.
+- Add an `is_belanja_online_open()` visual guard in `RestockManager.run_restock()` so the bot aborts cleanly instead of clicking `+5`/checkout on the Warung screen if the HP `BELANJA ONLINE` modal fails to open.
+
 ## [0.6.2] - 2027-01-01
 
 ### Fixed

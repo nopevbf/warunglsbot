@@ -123,48 +123,76 @@ def find_game_window(title_contains: str) -> Optional[WindowRect]:
 
 
 def compute_game_viewport(win: WindowRect, raw_img: Image.Image) -> Tuple[WindowRect, Image.Image]:
-    """Strip Google Play Games' black custom title bar and align to the centered 16:9 game HUD."""
+    """Strip Google Play Games' black title bar & collapsible left/right sidebar, then align to 16:9 HUD."""
     arr = np.asarray(raw_img)
     h, w, _ = arr.shape
     if w < 100 or h < 100:
         return win, raw_img
 
-    # Detect pure-black top bar (e.g. Google Play Games 45px title bar inside client area)
-    mid_x = w // 2
+    # 1. Detect dark neutral top bar (e.g. Google Play Games ~45px custom title bar inside client area)
     top_bar = 0
-    max_scan = min(120, h // 5)
-    for y in range(1, max_scan):
-        # Sample 3 horizontal points to avoid hitting the centered window title text
-        p1 = int(arr[y, mid_x].max())
-        p2 = int(arr[y, int(w * 0.75)].max())
-        p3 = int(arr[y, int(w * 0.30)].max())
-        if max(p1, p2, p3) > 20:
+    max_y_scan = min(120, h // 5)
+    x_step = max(1, w // 64)
+    for y in range(0, max_y_scan):
+        row = arr[y, ::x_step, :].astype(np.int16)
+        mx = row.max(axis=1)
+        mn = row.min(axis=1)
+        dark_neutral = (mx <= 28) & ((mx - mn) <= 10)
+        if float(dark_neutral.mean()) < 0.75:
             top_bar = y
             break
 
-    # Only treat as a title bar if at least 12px of black rows were present
+    # Only treat as a title bar if at least 12px of dark rows were present
     if top_bar < 12:
         top_bar = 0
 
+    # 2. Detect dark neutral left/right sidebars or pillarboxes (e.g. Google Play Games ~81px pinned sidebar)
+    y_step = max(1, (h - top_bar) // 80)
+    max_x_scan = min(260, w // 4)
+
+    left_bar = 0
+    for x in range(0, max_x_scan):
+        col = arr[top_bar::y_step, x, :].astype(np.int16)
+        mx = col.max(axis=1)
+        mn = col.min(axis=1)
+        dark_neutral = (mx <= 30) & ((mx - mn) <= 10)
+        if float(dark_neutral.mean()) < 0.75:
+            left_bar = x
+            break
+    if left_bar < 12:
+        left_bar = 0
+
+    right_bar = 0
+    for dx in range(0, max_x_scan):
+        col = arr[top_bar::y_step, w - 1 - dx, :].astype(np.int16)
+        mx = col.max(axis=1)
+        mn = col.min(axis=1)
+        dark_neutral = (mx <= 30) & ((mx - mn) <= 10)
+        if float(dark_neutral.mean()) < 0.75:
+            right_bar = dx
+            break
+    if right_bar < 12:
+        right_bar = 0
+
     inner_h = h - top_bar
-    inner_w = w
+    inner_w = max(100, w - left_bar - right_bar)
     target_ratio = 16.0 / 9.0
     cur_ratio = inner_w / max(1, inner_h)
 
     if cur_ratio > target_ratio + 0.01:
         hud_w = int(round(inner_h * target_ratio))
         hud_h = inner_h
-        off_x = (inner_w - hud_w) // 2
+        off_x = left_bar + (inner_w - hud_w) // 2
         off_y = top_bar
     elif cur_ratio < target_ratio - 0.01:
         hud_w = inner_w
         hud_h = int(round(inner_w / target_ratio))
-        off_x = 0
+        off_x = left_bar
         off_y = top_bar + (inner_h - hud_h) // 2
     else:
         hud_w = inner_w
         hud_h = inner_h
-        off_x = 0
+        off_x = left_bar
         off_y = top_bar
 
     viewport = WindowRect(

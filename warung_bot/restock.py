@@ -203,6 +203,18 @@ class RestockManager:
         stock = int(m.group(1)) if m else None
         return text, stock
 
+    def is_belanja_online_open(self, client_img: Image.Image) -> bool:
+        """Return True if the HP 'BELANJA ONLINE' modal (dark header + yellow 'Belanja' tab) is open."""
+        arr = np.asarray(client_img, dtype=np.int16)
+        h, w = arr.shape[:2]
+        if w < 100 or h < 100:
+            return False
+        hdr = arr[int(0.08 * h) : int(0.15 * h), int(0.10 * w) : int(0.90 * w)]
+        dark_hdr = float(((hdr[:, :, 0] <= 35) & (hdr[:, :, 1] <= 35) & (hdr[:, :, 2] <= 35)).mean())
+        tab = arr[int(0.165 * h) : int(0.220 * h), int(0.09 * w) : int(0.35 * w)]
+        yel_tab = float(((tab[:, :, 0] >= 200) & (tab[:, :, 1] >= 165) & (tab[:, :, 2] <= 115)).mean())
+        return dark_hdr >= 0.55 and yel_tab >= 0.45
+
     def is_lengkapi_stok_visible(self, client_img: Image.Image) -> bool:
         """Detect the yellow 'Lengkapi stok (min. 2 tiap barang)' banner above shop cards."""
         reg = self.restock_cfg.get(
@@ -308,6 +320,10 @@ class RestockManager:
 
         # 2. Scan kartu di BELANJA ONLINE (sudah terurut dari stok terkecil) & klik +5 (2x = +10)
         shop_img = grab_client_image(win)
+        if not self.is_belanja_online_open(shop_img):
+            log("[RESTOK] Layar BELANJA ONLINE tidak terbuka -> batal restok (hindari salah klik).")
+            self._last_restock_ts = time.monotonic()
+            return False
         added_count = 0
 
         # Jika ada barang stok < 2, muncul banner kuning 'Lengkapi stok (min. 2 tiap barang)'
