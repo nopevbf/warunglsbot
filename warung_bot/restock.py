@@ -203,6 +203,19 @@ class RestockManager:
         stock = int(m.group(1)) if m else None
         return text, stock
 
+    def is_lengkapi_stok_visible(self, client_img: Image.Image) -> bool:
+        """Detect the yellow 'Lengkapi stok (min. 2 tiap barang)' banner above shop cards."""
+        reg = self.restock_cfg.get(
+            "lengkapi_stok_region",
+            {"x1": 0.120, "y1": 0.246, "x2": 0.875, "y2": 0.289},
+        )
+        arr = np.asarray(self._crop(client_img, reg), dtype=np.int16)
+        if arr.size == 0:
+            return False
+        r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+        yel = (r >= 215) & (g >= 175) & (b <= 110)
+        return float(yel.mean()) >= 0.55
+
     def is_instan_selected(self, client_img: Image.Image) -> bool:
         """Return True if the 'Instan' courier card has the green selected border/fill."""
         reg = self.restock_cfg.get(
@@ -296,18 +309,45 @@ class RestockManager:
         # 2. Scan kartu di BELANJA ONLINE (sudah terurut dari stok terkecil) & klik +5 (2x = +10)
         shop_img = grab_client_image(win)
         added_count = 0
+
+        # Jika ada barang stok < 2, muncul banner kuning 'Lengkapi stok (min. 2 tiap barang)'
+        # yang menggeser posisi kartu ke bawah; klik tombol ini terlebih dahulu sebelum +5 x2!
+        if self.is_lengkapi_stok_visible(shop_img):
+            lx, ly = self.buttons.get("lengkapi_stok", [0.496, 0.267])
+            log(f"  -> Terdeteksi 'Lengkapi stok (min. 2 tiap barang)' -> Klik dulu di ({lx}, {ly})")
+            click_norm(win, lx, ly, clicks=1)
+            time.sleep(self._delay("after_lengkapi_stok", 0.8))
+            added_count += 1
+            shop_img = grab_client_image(win)
+
+        # Jika banner kuning masih tampil setelah diklik, geser koordinat kartu & tombol +5 ke bawah
+        y_shift = (
+            float(self.restock_cfg.get("lengkapi_stok_y_shift", 0.061))
+            if self.is_lengkapi_stok_visible(shop_img)
+            else 0.0
+        )
+
         plus5_clicks = max(1, int(self.restock_cfg.get("plus5_clicks", 2)))
         plus5_wait = self._delay("after_plus5", 0.55)
         for idx, card in enumerate(self.shop_cards):
-            card_crop = self._crop(shop_img, card["region"])
+            reg = card["region"]
+            if y_shift > 0.0:
+                reg = {
+                    "x1": reg["x1"],
+                    "y1": min(0.76, reg["y1"] + y_shift),
+                    "x2": reg["x2"],
+                    "y2": min(0.765, reg["y2"] + y_shift),
+                }
+            card_crop = self._crop(shop_img, reg)
             card_text, stock = self.parse_shop_card(card_crop, ocr)
             is_low = stock is not None and stock < self.restock_below
             is_target = bool(targets) and self._matches_target(card_text, targets)
 
             if is_low or is_target:
                 px, py = card["plus5"]
+                py_eff = min(0.742, py + y_shift) if y_shift > 0.0 else py
                 log(f"  -> [+5 x{plus5_clicks}] Kartu #{idx + 1} (stok={stock}): {card_text[:40]}")
-                click_norm(win, px, py, clicks=plus5_clicks, delay_sec=0.35)
+                click_norm(win, px, py_eff, clicks=plus5_clicks, delay_sec=0.35)
                 time.sleep(plus5_wait)
                 added_count += 1
             elif stock is not None and stock >= self.restock_below and not targets:

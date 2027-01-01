@@ -1,6 +1,6 @@
 # Warung Life Simulator Auto-Bot (`warunglsbot`)
 
-**Version:** `0.6.1` | **Repository:** https://github.com/nopevbf/warunglsbot
+**Version:** `0.6.2` | **Repository:** https://github.com/nopevbf/warunglsbot
 
 Bot otomasi desktop Windows untuk **Warung Life Simulator** di **Google Play Games PC (`crosvm`)** menggunakan OCR bawaan Windows 11 (`Windows.Media.Ocr`), `RapidFuzz`, `Pillow`, `NumPy`, dan Win32 `SendInput`.
 
@@ -97,7 +97,7 @@ warunglife/
 
 ## Bug yang Diketahui (Known Issues)
 
-- **Auto-Restok saat Stok Habis (`0`) atau `= 2`**: Jika stok suatu barang di etalase sudah habis (`0`) atau tinggal `2`, fitur **auto-restok** saat ini masih belum bisa berjalan dengan benar (sedang dicatat untuk perbaikan di versi berikutnya).
+- *(Diperbaiki di `v0.6.2`)* Sebelumnya auto-restok gagal saat stok `< 2` / habis karena muncul banner **`Lengkapi stok (min. 2 tiap barang)`** yang menggeser posisi kartu belanja ke bawah. Kini bot otomatis mengklik **`Lengkapi stok`** terlebih dahulu dan menyesuaikan posisi kartu secara dinamis sebelum klik **`+5` x2**.
 
 ## Versi & Changelog
 

@@ -141,6 +141,7 @@
     "delays": {
       "after_stok": 1.4,
       "after_belanja_hp": 2.0,
+      "after_lengkapi_stok": 0.8,
       "after_plus5": 0.55,
       "after_checkout": 1.5,
       "after_lanjut_kurir": 1.5,
@@ -153,6 +154,7 @@
     "buttons": {
       "stok": [0.733, 0.890],
       "belanja_lewat_hp": [0.769, 0.781],
+      "lengkapi_stok": [0.496, 0.267],
       "tab_stok_bawah_5": [0.715, 0.193],
       "checkout": [0.876, 0.825],
       "lanjut_pilih_kurir": [0.793, 0.703],

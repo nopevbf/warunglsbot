@@ -4,6 +4,11 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.6.2] - 2027-01-01
+
+### Fixed
+- Fix auto-restock when stock is `< 2` (or empty/`0`): detect the yellow **`Lengkapi stok (min. 2 tiap barang)`** banner in `BELANJA ONLINE`, click it first before clicking **`+5` x2**, and dynamically shift `shop_cards` / `+5` Y-coordinates (`+0.061`) whenever the banner remains visible so product cards and `+5` buttons are never missed.
+
 ## [0.6.1] - 2027-01-01
 
 ### Fixed
