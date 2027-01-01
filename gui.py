@@ -54,7 +54,9 @@ class _QueueWriter(io.TextIOBase):
 class WarungBotGUI:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("Warung Life Bot v0.6.2")
+        ver_file = Path(__file__).parent / "VERSION"
+        ver = ver_file.read_text(encoding="utf-8").strip() if ver_file.exists() else "0.6.5"
+        self.root.title(f"Warung Life Bot v{ver}")
         self.root.geometry("360x530")
         self.root.minsize(330, 480)
         self.root.configure(bg=BG_DARK)

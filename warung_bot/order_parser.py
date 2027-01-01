@@ -26,14 +26,14 @@ class OrderItem:
         return max(0, self.total - self.done)
 
 
-# Regex for progress counters like 0/1, 1/3, 0 / 2, O/1, 0/l
-PROGRESS_RE = re.compile(r"([0-9OoIl])\s*[/\\|]\s*([0-9OoIl])")
+# Regex for progress counters like 0/1, 1/3, 0 / 2, O/1, 0/l, 0/:
+PROGRESS_RE = re.compile(r"([0-9OoIl])\s*[/\\|]\s*([0-9OoIl!:i])")
 # Standalone 3-char counter when OCR reads thin '/' as '1' or 'l' (e.g. '011' -> 0/1, '111' -> 1/1)
 COMPACT_PROGRESS_RE = re.compile(r"^([0-9OoIl])[1Il]([1-9])$")
 
 
 def _fix_digit(ch: str) -> int:
-    mapping = {"O": "0", "o": "0", "I": "1", "l": "1"}
+    mapping = {"O": "0", "o": "0", "I": "1", "l": "1", "i": "1", "!": "1", ":": "1"}
     return int(mapping.get(ch, ch))
 
 

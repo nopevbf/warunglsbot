@@ -4,6 +4,13 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.6.5] - 2027-01-01
+
+### Fixed
+- Use a 5-second-cached `PrintWindow(..., PW_RENDERFULLCONTENT)` probe in `grab_game_viewport()` (`warung_bot/win32_io.py`) to measure Google Play Games' title bar (`45px`) and left/right sidebar (`81px`) offsets directly from the game's compositor buffer—completely immune to the always-on-top `gui.py` window overlapping the left sidebar (which previously broke `left_bar` detection and shifted all shelf, Konter Pulsa, stock-badge, and `STOK` clicks 40px to the left).
+- Parse OCR denominator glitches like `0/:`, `0/!`, and `0/i` as `0/1` in `warung_bot/order_parser.py` (fixes `2 GB 0/:` being skipped).
+- Log `[VIEWPORT]` alignment once per session/resize in `warung_bot/bot.py`, use `grab_client_image(win)` directly for post-click verification on the already-aligned viewport, and display the live `VERSION` file in `gui.py`'s window title.
+
 ## [0.6.4] - 2027-01-01
 
 ### Fixed

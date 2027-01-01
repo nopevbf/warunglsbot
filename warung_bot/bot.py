@@ -31,6 +31,7 @@ from .win32_io import (
     click_norm,
     find_game_window,
     focus_window,
+    grab_client_image,
     grab_game_viewport,
     is_key_pressed,
     is_window_foreground,
@@ -91,6 +92,7 @@ class WarungBot:
         self._last_failed_item: str | None = None
         self._stuck_repeats = 0
         self._last_unparsed_sig: str = ""
+        self._last_vp_sig: tuple[int, int, int, int] | None = None
         self._laris_shelf_sig: Any = None
         self._laris_shelf_map: Dict[str, tuple[float, float]] = {}
 
@@ -204,7 +206,15 @@ class WarungBot:
                     self._log("[WAIT] Jendela game belum aktif (klik game dulu).")
                 return False
 
+        raw_win = win
         win, client_img = grab_game_viewport(win)
+        vp_sig = (win.left, win.top, win.width, win.height)
+        if vp_sig != self._last_vp_sig:
+            self._last_vp_sig = vp_sig
+            self._log(
+                f"[VIEWPORT] raw=({raw_win.left},{raw_win.top},{raw_win.width}x{raw_win.height}) "
+                f"-> hud=({win.left},{win.top},{win.width}x{win.height})"
+            )
 
         if self.mode == "laris":
             return self._process_laris_frame(win, client_img, ocr)
@@ -423,7 +433,7 @@ class WarungBot:
         time.sleep(float(self.cfg.get("post_order_cooldown_sec", 0.8)))
 
         # Verify whether an item failed to decrease (usually means stock == 0)
-        _, after_img = grab_game_viewport(win)
+        after_img = grab_client_image(win)
         still_visible, _ = is_order_note_visible(after_img, note_cfg)
         if not still_visible:
             self.orders_served += 1

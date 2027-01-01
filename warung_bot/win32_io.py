@@ -235,6 +235,69 @@ def is_window_foreground(hwnd: int) -> bool:
     return user32.GetForegroundWindow() == hwnd
 
 
+class _BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [
+        ("biSize", wt.DWORD),
+        ("biWidth", wt.LONG),
+        ("biHeight", wt.LONG),
+        ("biPlanes", wt.WORD),
+        ("biBitCount", wt.WORD),
+        ("biCompression", wt.DWORD),
+        ("biSizeImage", wt.DWORD),
+        ("biXPelsPerMeter", wt.LONG),
+        ("biYPelsPerMeter", wt.LONG),
+        ("biClrUsed", wt.DWORD),
+        ("biClrImportant", wt.DWORD),
+    ]
+
+
+_VIEWPORT_CACHE: dict[tuple[int, int, int], tuple[float, int, int, int, int]] = {}
+_VIEWPORT_CACHE_TTL_SEC = 5.0
+
+
+def grab_window_printwindow(win: WindowRect) -> Optional[Image.Image]:
+    """Capture a window's own compositor buffer via PrintWindow (immune to overlapping topmost GUIs)."""
+    if not win.hwnd or win.width < 100 or win.height < 100:
+        return None
+    crect = wt.RECT()
+    if not user32.GetClientRect(win.hwnd, ctypes.byref(crect)):
+        return None
+    cw, ch = crect.right - crect.left, crect.bottom - crect.top
+    # Only use PrintWindow when `win` represents the full client rect (not an already-cropped viewport)
+    if abs(cw - win.width) > 4 or abs(ch - win.height) > 4:
+        return None
+
+    gdi32 = ctypes.windll.gdi32
+    w, h = win.width, win.height
+    hdc_win = user32.GetDC(win.hwnd)
+    if not hdc_win:
+        return None
+    hdc_mem = gdi32.CreateCompatibleDC(hdc_win)
+    hbmp = gdi32.CreateCompatibleBitmap(hdc_win, w, h)
+    old = gdi32.SelectObject(hdc_mem, hbmp)
+    try:
+        ok = user32.PrintWindow(win.hwnd, hdc_mem, 2)  # PW_RENDERFULLCONTENT
+        if not ok:
+            return None
+        bmi = _BITMAPINFOHEADER(
+            ctypes.sizeof(_BITMAPINFOHEADER), w, -h, 1, 32, 0, 0, 0, 0, 0, 0
+        )
+        buf = ctypes.create_string_buffer(w * h * 4)
+        gdi32.GetDIBits(hdc_mem, hbmp, 0, h, buf, ctypes.byref(bmi), 0)
+        img = Image.frombuffer("RGBA", (w, h), buf, "raw", "BGRA", 0, 1).convert("RGB")
+        # Reject blank/all-black PrintWindow captures
+        if float(np.asarray(img)[::16, ::16].max()) < 15.0:
+            return None
+        return img
+    except Exception:
+        return None
+    finally:
+        gdi32.SelectObject(hdc_mem, old)
+        gdi32.DeleteObject(hbmp)
+        gdi32.DeleteDC(hdc_mem)
+        user32.ReleaseDC(win.hwnd, hdc_win)
+
+
 def grab_client_image(win: WindowRect) -> Image.Image:
     """Capture the game window's client area as an RGB PIL Image."""
     bbox = (win.left, win.top, win.right, win.bottom)
@@ -242,9 +305,41 @@ def grab_client_image(win: WindowRect) -> Image.Image:
 
 
 def grab_game_viewport(win: WindowRect) -> Tuple[WindowRect, Image.Image]:
-    """Capture the window and return (aligned_16_9_viewport, cropped_hud_image)."""
+    """Capture the window and return (aligned_16_9_viewport, cropped_hud_image).
+
+    Uses a 5s-cached PrintWindow probe to measure Google Play Games' title bar and left/right
+    sidebar offsets without interference from overlapping always-on-top GUI windows, then grabs
+    the aligned HUD quickly via ImageGrab.
+    """
+    cache_key = (win.hwnd, win.width, win.height)
+    now = time.monotonic()
+    cached = _VIEWPORT_CACHE.get(cache_key)
+    if cached and (now - cached[0]) < _VIEWPORT_CACHE_TTL_SEC:
+        _, off_x, off_y, hud_w, hud_h = cached
+        viewport = WindowRect(
+            hwnd=win.hwnd,
+            title=win.title,
+            left=win.left + off_x,
+            top=win.top + off_y,
+            width=hud_w,
+            height=hud_h,
+        )
+        return viewport, grab_client_image(viewport)
+
+    probe_img = grab_window_printwindow(win)
+    if probe_img is not None:
+        viewport, _ = compute_game_viewport(win, probe_img)
+        off_x = viewport.left - win.left
+        off_y = viewport.top - win.top
+        _VIEWPORT_CACHE[cache_key] = (now, off_x, off_y, viewport.width, viewport.height)
+        return viewport, grab_client_image(viewport)
+
     raw_img = grab_client_image(win)
-    return compute_game_viewport(win, raw_img)
+    viewport, cropped = compute_game_viewport(win, raw_img)
+    off_x = viewport.left - win.left
+    off_y = viewport.top - win.top
+    _VIEWPORT_CACHE[cache_key] = (now, off_x, off_y, viewport.width, viewport.height)
+    return viewport, cropped
 
 
 def _send_mouse_input(x: int, y: int, flags: int) -> None:
