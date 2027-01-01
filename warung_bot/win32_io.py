@@ -130,10 +130,11 @@ def compute_game_viewport(win: WindowRect, raw_img: Image.Image) -> Tuple[Window
         return win, raw_img
 
     # 1. Detect dark neutral top bar (e.g. Google Play Games ~45px custom title bar inside client area)
+    # Start at y=3 to skip any 1-2px bright Windows 11 active-window focus border at y=0..2.
     top_bar = 0
     max_y_scan = min(120, h // 5)
     x_step = max(1, w // 64)
-    for y in range(0, max_y_scan):
+    for y in range(3, max_y_scan):
         row = arr[y, ::x_step, :].astype(np.int16)
         mx = row.max(axis=1)
         mn = row.min(axis=1)
@@ -147,11 +148,12 @@ def compute_game_viewport(win: WindowRect, raw_img: Image.Image) -> Tuple[Window
         top_bar = 0
 
     # 2. Detect dark neutral left/right sidebars or pillarboxes (e.g. Google Play Games ~81px pinned sidebar)
+    # Start at x=3 / dx=3 to skip any 1-2px bright Windows 11 active-window border.
     y_step = max(1, (h - top_bar) // 80)
     max_x_scan = min(260, w // 4)
 
     left_bar = 0
-    for x in range(0, max_x_scan):
+    for x in range(3, max_x_scan):
         col = arr[top_bar::y_step, x, :].astype(np.int16)
         mx = col.max(axis=1)
         mn = col.min(axis=1)
@@ -163,7 +165,7 @@ def compute_game_viewport(win: WindowRect, raw_img: Image.Image) -> Tuple[Window
         left_bar = 0
 
     right_bar = 0
-    for dx in range(0, max_x_scan):
+    for dx in range(3, max_x_scan):
         col = arr[top_bar::y_step, w - 1 - dx, :].astype(np.int16)
         mx = col.max(axis=1)
         mn = col.min(axis=1)

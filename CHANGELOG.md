@@ -4,6 +4,12 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.6.4] - 2027-01-01
+
+### Fixed
+- Skip the 1–2px bright Windows 11 active-window focus border (`range(3, ...)`) when scanning `top_bar`, `left_bar`, and `right_bar` in `compute_game_viewport()` (`warung_bot/win32_io.py`), preventing foreground captures from aborting bar detection at row/col `0` (which left the `44px` title bar and `81px` sidebar unstripped and shifted `BELANJA ONLINE` detection + shelf clicks upward/leftward).
+- Add a `0.9s` retry wait and slightly wider tab tolerance in `RestockManager.is_belanja_online_open()` so `BELANJA ONLINE` is reliably detected even if the HP modal finishes animating slightly slowly.
+
 ## [0.6.3] - 2027-01-01
 
 ### Fixed

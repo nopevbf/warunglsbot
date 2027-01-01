@@ -211,9 +211,9 @@ class RestockManager:
             return False
         hdr = arr[int(0.08 * h) : int(0.15 * h), int(0.10 * w) : int(0.90 * w)]
         dark_hdr = float(((hdr[:, :, 0] <= 35) & (hdr[:, :, 1] <= 35) & (hdr[:, :, 2] <= 35)).mean())
-        tab = arr[int(0.165 * h) : int(0.220 * h), int(0.09 * w) : int(0.35 * w)]
+        tab = arr[int(0.160 * h) : int(0.230 * h), int(0.09 * w) : int(0.35 * w)]
         yel_tab = float(((tab[:, :, 0] >= 200) & (tab[:, :, 1] >= 165) & (tab[:, :, 2] <= 115)).mean())
-        return dark_hdr >= 0.55 and yel_tab >= 0.45
+        return dark_hdr >= 0.45 and yel_tab >= 0.35
 
     def is_lengkapi_stok_visible(self, client_img: Image.Image) -> bool:
         """Detect the yellow 'Lengkapi stok (min. 2 tiap barang)' banner above shop cards."""
@@ -320,6 +320,10 @@ class RestockManager:
 
         # 2. Scan kartu di BELANJA ONLINE (sudah terurut dari stok terkecil) & klik +5 (2x = +10)
         shop_img = grab_client_image(win)
+        if not self.is_belanja_online_open(shop_img):
+            # Tunggu sebentar jika animasi HP masih berjalan
+            time.sleep(0.9)
+            shop_img = grab_client_image(win)
         if not self.is_belanja_online_open(shop_img):
             log("[RESTOK] Layar BELANJA ONLINE tidak terbuka -> batal restok (hindari salah klik).")
             self._last_restock_ts = time.monotonic()
