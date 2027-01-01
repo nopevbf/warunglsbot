@@ -157,6 +157,7 @@ class WarungBot:
                 target_items=red_items,
                 dry_run=self.dry_run,
                 reason=f"badge merah (<5): {summary}",
+                log_cb=self._log,
             )
             return True
         return False
@@ -271,7 +272,7 @@ class WarungBot:
             o.done > 0 or o.total > 1 or "/" in o.raw_text for o in orders
         )
         has_pending = any(o.remaining > 0 for o in orders)
-        if not orders or not has_pending or not has_real_counters or len(orders) < 2:
+        if not orders or not has_pending or not has_real_counters:
             ocr_1x = ocr.recognize_image(
                 text_crop,
                 scale=1.0,
@@ -397,6 +398,7 @@ class WarungBot:
                 target_items=low_keys,
                 dry_run=self.dry_run,
                 reason=f"stok<{restock_below}: {low_str}",
+                log_cb=self._log,
             )
             return True
 
@@ -430,13 +432,22 @@ class WarungBot:
             return True
 
         # Order still open — check if same item is stuck (empty stock)
+        after_note = crop_dynamic_order_note(after_img, note_cfg)
         after_ocr = ocr.recognize_image(
-            crop_region(after_img, note_cfg),
+            crop_order_text(after_note),
             scale=2.6,
-            deskew_deg=float(note_cfg.get("deskew_deg", 2.5)),
-            high_contrast=True,
+            deskew_deg=float(note_cfg.get("deskew_deg", -2.0)),
+            high_contrast=False,
         )
         after_pending = [o for o in self.parser.parse(after_ocr) if o.remaining > 0]
+        if not after_pending:
+            after_ocr2 = ocr.recognize_image(
+                after_note,
+                scale=2.6,
+                deskew_deg=float(note_cfg.get("deskew_deg", -2.0)),
+                high_contrast=True,
+            )
+            after_pending = [o for o in self.parser.parse(after_ocr2) if o.remaining > 0]
         if after_pending:
             stuck_sig = "|".join(f"{o.item_key}:{o.remaining}" for o in after_pending)
             if stuck_sig == self._last_failed_item:
@@ -451,13 +462,15 @@ class WarungBot:
                 if missing_keys:
                     missing_names = ", ".join(missing_keys)
                     self._log(f"[WARN] Item tidak berkurang (kemungkinan stok habis): {missing_names}")
-                    if self.restock.enabled and not self.restock.is_on_cooldown():
+                    # Bypass global 25s cooldown for confirmed stuck/empty items (keep 4s safety floor)
+                    if self.restock.enabled and not self.restock.is_on_cooldown(override_sec=4.0):
                         self.restock.run_restock(
                             win,
                             ocr,
                             target_items=missing_keys,
                             dry_run=self.dry_run,
                             reason=f"habis: {missing_names}",
+                            log_cb=self._log,
                         )
                 self._stuck_repeats = 0
         return True

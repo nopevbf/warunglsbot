@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -37,8 +37,9 @@ class RestockManager:
     def _delay(self, key: str, default: float) -> float:
         return float(self.delays.get(key, default))
 
-    def is_on_cooldown(self) -> bool:
-        return (time.monotonic() - self._last_restock_ts) < self.cooldown_sec
+    def is_on_cooldown(self, override_sec: Optional[float] = None) -> bool:
+        cd = self.cooldown_sec if override_sec is None else float(override_sec)
+        return (time.monotonic() - self._last_restock_ts) < cd
 
     def find_red_badge_items(self, client_img: Image.Image) -> List[str]:
         """Ultra-fast (<2ms) detector for shelf items whose stock badge turned RED (stock < 5)."""
@@ -270,16 +271,18 @@ class RestockManager:
         target_items: Optional[List[str]] = None,
         dry_run: bool = False,
         reason: str = "",
+        log_cb: Optional[Callable[[str], None]] = None,
     ) -> bool:
         """Execute: STOK -> Belanja lewat HP -> +5 low-stock items -> Checkout -> Kurir -> Bayar -> neobank -> Ya, bayar -> TUTUP HP."""
         if not self.enabled or not self.is_calibrated():
             return False
 
+        log = log_cb or print
         targets = target_items or []
-        print(f"[RESTOK] Memulai auto-restok via HP ({reason or 'stok menipis'})...")
+        log(f"[RESTOK] Memulai auto-restok via HP ({reason or 'stok menipis'})...")
 
         if dry_run:
-            print(
+            log(
                 "  [DRY-RUN] Alur: STOK -> Belanja lewat HP -> +5 barang stok <= "
                 f"{self.threshold} -> Checkout -> Lanjut: Pilih Kurir -> "
                 "Reguler (atau skip jika Instan terpilih) -> Bayar -> neobank -> Ya, bayar -> TUTUP HP"
@@ -303,7 +306,7 @@ class RestockManager:
 
             if is_low or is_target:
                 px, py = card["plus5"]
-                print(f"  -> [+5 x{plus5_clicks}] Kartu #{idx + 1} (stok={stock}): {card_text[:40]}")
+                log(f"  -> [+5 x{plus5_clicks}] Kartu #{idx + 1} (stok={stock}): {card_text[:40]}")
                 click_norm(win, px, py, clicks=plus5_clicks, delay_sec=0.35)
                 time.sleep(plus5_wait)
                 added_count += 1
@@ -312,39 +315,39 @@ class RestockManager:
                 break
 
         if added_count == 0:
-            print("[RESTOK] Tidak ada barang yang perlu dibeli -> Tutup HP.")
+            log("[RESTOK] Tidak ada barang yang perlu dibeli -> Tutup HP.")
             self._click_btn(win, "tutup_hp", wait_sec=self._delay("after_tutup_hp", 1.3))
             self._last_restock_ts = time.monotonic()
             return False
 
         # 3. Checkout -> Lanjut: Pilih Kurir
-        print(f"[RESTOK] {added_count} barang ditambah (+{5 * plus5_clicks}) -> Checkout...")
+        log(f"[RESTOK] {added_count} barang ditambah (+{5 * plus5_clicks}) -> Checkout...")
         self._click_btn(win, "checkout", wait_sec=self._delay("after_checkout", 1.5))
         self._click_btn(win, "lanjut_pilih_kurir", wait_sec=self._delay("after_lanjut_kurir", 1.5))
 
         # 4. Pilih Kurir: default Reguler, kecuali Instan sudah terpilih (hijau)
         kurir_img = grab_client_image(win)
         if self.is_instan_selected(kurir_img):
-            print("  -> Kurir Instan sudah terpilih, lanjut langsung ke Bayar.")
+            log("  -> Kurir Instan sudah terpilih, lanjut langsung ke Bayar.")
         else:
-            print("  -> Memilih kurir Reguler...")
+            log("  -> Memilih kurir Reguler...")
             self._click_btn(win, "kurir_reguler", wait_sec=self._delay("after_kurir_reguler", 0.9))
 
         # 5. Bayar -> pilih neobank
         self._click_btn(win, "bayar", wait_sec=self._delay("after_bayar", 1.5))
-        print("  -> Memilih pembayaran neobank...")
+        log("  -> Memilih pembayaran neobank...")
         self._click_btn(win, "neobank", wait_sec=self._delay("after_neobank", 1.5))
 
         # 6. Konfirmasi 'Ya, bayar'
         confirm_img = grab_client_image(win)
         yb_x, yb_y = self.find_ya_bayar_button(confirm_img, ocr)
-        print(f"  -> Klik 'Ya, bayar' di ({yb_x}, {yb_y})...")
+        log(f"  -> Klik 'Ya, bayar' di ({yb_x}, {yb_y})...")
         click_norm(win, yb_x, yb_y, clicks=1)
         time.sleep(self._delay("after_ya_bayar", 1.8))
 
         # 7. Tutup HP
-        print("  -> Klik TUTUP HP...")
+        log("  -> Klik TUTUP HP...")
         self._click_btn(win, "tutup_hp", wait_sec=self._delay("after_tutup_hp", 1.3))
         self._last_restock_ts = time.monotonic()
-        print("[RESTOK] Auto-restok via neobank selesai!")
+        log("[RESTOK] Auto-restok via neobank selesai!")
         return True

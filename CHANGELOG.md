@@ -4,6 +4,14 @@ All notable changes to **Warung Life Simulator Auto-Bot** are documented in this
 
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.6.1] - 2027-01-01
+
+### Fixed
+- Bypass the global 25s restock cooldown (with a `4s` safety floor via `RestockManager.is_on_cooldown(override_sec=4.0)`) when an item is confirmed stuck/empty (`_stuck_repeats >= 2`), preventing Mode Warung from repeatedly clicking out-of-stock items like `Mie rebus` / `Kopi sachet` / `Permen` after a prior restock.
+- Use `crop_dynamic_order_note()` + `crop_order_text()` (with RGB + high-contrast fallback) in post-click stuck verification instead of the static short-note crop.
+- Restrict the `1.0x` OCR fallback (`Pass 2a`) to frames with missing/no-pending/no-real-counter results instead of running on every 1-item order.
+- Route `RestockManager.run_restock()` messages through `log_cb` so full `[RESTOK]` details are recorded in `debug/bot.log`.
+
 ## [0.6.0] - 2027-01-01
 
 ### Added
